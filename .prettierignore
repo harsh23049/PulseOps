@@ -1,0 +1,7 @@
+node_modules/
+dist/
+build/
+coverage/
+ai-service/.venv/
+ai-service/venv/
+package-lock.json

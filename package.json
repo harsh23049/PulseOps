@@ -1,0 +1,40 @@
+{
+  "name": "pulseops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-Powered API Monitoring & Incident Management Platform",
+  "workspaces": [
+    "frontend",
+    "backend",
+    "sdk/node",
+    "demo-customer-app"
+  ],
+  "scripts": {
+    "dev": "concurrently -n \"backend,frontend\" -c \"cyan,magenta\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "npm --workspace=@pulseops/backend run dev",
+    "dev:frontend": "npm --workspace=@pulseops/frontend run dev",
+    "build": "npm run build:sdk && npm run build:backend && npm run build:frontend",
+    "build:backend": "npm --workspace=@pulseops/backend run build",
+    "build:frontend": "npm --workspace=@pulseops/frontend run build",
+    "build:sdk": "npm --workspace=pulseops-sdk run build",
+    "typecheck": "npm --workspace=@pulseops/backend run typecheck && npm --workspace=@pulseops/frontend run typecheck && npm --workspace=pulseops-sdk run typecheck && npm --workspace=demo-customer-app run typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose -f infrastructure/docker-compose.yml --env-file .env up -d",
+    "db:down": "docker compose -f infrastructure/docker-compose.yml --env-file .env down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.22.0",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}
