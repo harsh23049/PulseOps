@@ -73,4 +73,5 @@ pulseops/
 - `npm run typecheck` — Run TypeScript typechecks across JS/TS workspaces
 - `npm run lint` — Run ESLint across the monorepo
 - `npm run format` — Format code with Prettier
+
 # PulseOps

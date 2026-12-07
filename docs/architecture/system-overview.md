@@ -1,0 +1,78 @@
+# System Overview
+
+## 1. Product Goal
+
+PulseOps helps engineering teams monitor backend APIs, detect failures and latency degradation, manage incidents, and investigate root causes using an AI assistant backed by real telemetry and workspace-isolated documentation (RAG).
+
+## 2. Monorepo Components
+
+| Component             | Path                 | Stack                                                                             | Role                                                                                                  |
+| --------------------- | -------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Frontend**          | `frontend/`          | React, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts, Socket.IO Client | Developer dashboard, project/API-key management, incident UI, Knowledge Base, AI chat                 |
+| **Core Backend**      | `backend/`           | Node.js, Express, TypeScript, Prisma, PostgreSQL, Socket.IO, Zod                  | Modular monolith owning auth, multi-tenancy, ingestion, metrics, health checks, alerts, and incidents |
+| **Node.js SDK**       | `sdk/node/`          | TypeScript (`pulseops-sdk`)                                                       | Express middleware that captures sanitized HTTP telemetry and sends it asynchronously                 |
+| **AI Service**        | `ai-service/`        | Python, FastAPI, Pydantic, Gemini API, Qdrant                                     | Runs Gemini tool-calling investigations and workspace-scoped document chunking/retrieval              |
+| **Demo Customer App** | `demo-customer-app/` | Node.js, Express, TypeScript                                                      | External sample backend used to generate real telemetry end-to-end                                    |
+
+> **Current Status:** The monorepo foundation, environment validation, Prisma connection, and `/api/v1/health` (backend) + `/health` (AI service) endpoints are initialized. Feature modules are being built incrementally by milestone.
+
+## 3. High-Level Architecture
+
+```mermaid
+flowchart TB
+    subgraph CustomerApp["Customer Backend (Express)"]
+        Routes["API Routes"]
+        SDK["pulseops-sdk"]
+        Routes --> SDK
+    end
+
+    subgraph Frontend["Frontend (React + Vite)"]
+        UI["Dashboard / Incidents / KB / AI"]
+    end
+
+    subgraph CoreBackend["Core Backend (Node.js Modular Monolith)"]
+        Auth["Auth & Workspaces"]
+        Ingest["Telemetry Ingestion"]
+        Metrics["Metrics & Monitoring"]
+        Health["Health Check Runner"]
+        Alerts["Alerts & Incidents"]
+        AIProxy["AI Orchestration"]
+    end
+
+    subgraph AIService["AI Service (Python + FastAPI)"]
+        Agent["Gemini Investigation Agent"]
+        RAG["RAG Pipeline"]
+    end
+
+    subgraph Data["Data Stores"]
+        PG[("PostgreSQL (Prisma)")]
+        Qdrant[("Qdrant (Planned)")]
+    end
+
+    SDK -- "Async POST /api/v1/events (Project API Key)" --> Ingest
+    UI -- "REST + Socket.IO (JWT)" --> CoreBackend
+    CoreBackend --> PG
+    Health -- "Periodic HTTP GET" --> CustomerApp
+    AIProxy -- "Internal HTTP (Service Secret)" --> AIService
+    Agent -- "Authorized Read-Only Tool Calls" --> CoreBackend
+    RAG --> Qdrant
+```
+
+## 4. Core Backend Module Boundaries
+
+Business modules live under `backend/src/modules/` and follow a consistent layered structure:
+
+- `*.routes.ts` — Express route definitions and middleware binding
+- `*.controller.ts` — Request parsing and standardized HTTP responses
+- `*.service.ts` — Domain logic and cross-module coordination
+- `*.repository.ts` — Prisma database queries (tenant-scoped)
+- `*.validation.ts` — Zod schemas for input validation
+- `*.types.ts` — Module-specific TypeScript interfaces
+
+## 5. Multi-Tenancy & Security Model
+
+- **Workspace Isolation:** Every project, API key, telemetry event, health check, alert rule, incident, knowledge document, and AI investigation belongs to a `Workspace`.
+- **Backend Enforcement:** Authorization is always enforced in backend middleware and repository queries—never trusted from frontend state.
+- **API Key Hygiene:** Project API keys are hashed before storage (`SHA-256`), shown in plaintext only once upon creation/rotation, and support instant revocation.
+- **SDK Privacy by Default:** The SDK never collects passwords, `Authorization` headers, cookies, API secrets, or request/response bodies by default.
+- **AI Guardrails:** The Gemini agent only has read-only tools scoped to the authorized workspace and must separate confirmed telemetry facts from hypotheses.
