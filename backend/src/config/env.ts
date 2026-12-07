@@ -11,6 +11,12 @@ function parseTrustProxy(value: string): boolean | number {
   return Number(value);
 }
 
+const optionalNonEmptyString = z
+  .string()
+  .trim()
+  .transform((val) => (val === '' ? undefined : val))
+  .optional();
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -19,6 +25,10 @@ const envSchema = z
     CORS_ORIGIN: z
       .string()
       .url('CORS_ORIGIN must be a valid origin URL')
+      .default('http://localhost:5173'),
+    FRONTEND_URL: z
+      .string()
+      .url('FRONTEND_URL must be a valid URL')
       .default('http://localhost:5173'),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     JWT_ACCESS_EXPIRES_IN: z.string().min(1).default('15m'),
@@ -35,14 +45,20 @@ const envSchema = z
         message: 'TRUST_PROXY must be true, false, or a non-negative integer hop count',
       })
       .default('false'),
-    RATE_LIMIT_WINDOW_MS: z.coerce
-      .number()
-      .int()
-      .positive()
-      .default(15 * 60 * 1000),
+    RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
     AUTH_LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
     AUTH_REGISTER_RATE_LIMIT: z.coerce.number().int().positive().default(10),
     AUTH_REFRESH_RATE_LIMIT: z.coerce.number().int().positive().default(30),
+    GOOGLE_CLIENT_ID: optionalNonEmptyString,
+    GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
+    GOOGLE_CALLBACK_URL: z
+      .string()
+      .url('GOOGLE_CALLBACK_URL must be a valid URL')
+      .default('http://localhost:4000/api/v1/auth/google/callback'),
+    GOOGLE_LINK_CALLBACK_URL: z
+      .string()
+      .url('GOOGLE_LINK_CALLBACK_URL must be a valid URL')
+      .default('http://localhost:4000/api/v1/auth/google/link/callback'),
   })
   .superRefine((data, ctx) => {
     const isSecure = data.REFRESH_COOKIE_SECURE ?? data.NODE_ENV === 'production';
@@ -66,4 +82,7 @@ export const env = {
   ...parsed.data,
   COOKIE_SECURE: parsed.data.REFRESH_COOKIE_SECURE ?? parsed.data.NODE_ENV === 'production',
   TRUST_PROXY_SETTING: parseTrustProxy(parsed.data.TRUST_PROXY),
+  IS_GOOGLE_OAUTH_CONFIGURED: Boolean(
+    parsed.data.GOOGLE_CLIENT_ID && parsed.data.GOOGLE_CLIENT_SECRET,
+  ),
 };
