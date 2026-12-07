@@ -207,9 +207,11 @@ describe('Auth Module Integration Tests', () => {
     });
 
     expect(updatedOldSession?.revokedAt).not.toBeNull();
+    expect(updatedOldSession?.rotatedAt).not.toBeNull();
     expect(updatedOldSession?.lastUsedAt).not.toBeNull();
     expect(newSession?.sessionFamilyId).toBe(oldSession?.sessionFamilyId);
     expect(newSession?.revokedAt).toBeNull();
+    expect(newSession?.rotatedAt).toBeNull();
   });
 
   it('rejects expired refresh token', async () => {
@@ -337,6 +339,55 @@ describe('Auth Module Integration Tests', () => {
       .set('Cookie', `${env.REFRESH_COOKIE_NAME}=${refreshToken}`);
     expect(refreshAfterLogout.status).toBe(401);
     expect(refreshAfterLogout.body.error.code).toBe('SESSION_REVOKED');
+
+    const loggedOutSession = await prisma.userSession.findUnique({
+      where: { refreshTokenHash: hashRefreshToken(refreshToken) },
+    });
+    expect(loggedOutSession?.revokedAt).not.toBeNull();
+    expect(loggedOutSession?.rotatedAt).toBeNull();
+  });
+
+  it('does not treat an ordinary logged-out session with lastUsedAt as rotated-token reuse', async () => {
+    const email = uniqueEmail('logout-lastused');
+    const user = await prisma.user.create({
+      data: { name: 'LastUsed User', email, passwordHash: null },
+    });
+    const familyId = crypto.randomUUID();
+    const loggedOutRaw = crypto.randomBytes(32).toString('base64url');
+    const activeRaw = crypto.randomBytes(32).toString('base64url');
+
+    await prisma.userSession.createMany({
+      data: [
+        {
+          userId: user.id,
+          sessionFamilyId: familyId,
+          refreshTokenHash: hashRefreshToken(loggedOutRaw),
+          lastUsedAt: new Date(Date.now() - 10_000),
+          revokedAt: new Date(),
+          rotatedAt: null,
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+        {
+          userId: user.id,
+          sessionFamilyId: familyId,
+          refreshTokenHash: hashRefreshToken(activeRaw),
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      ],
+    });
+
+    const res = await request(app)
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', `${env.REFRESH_COOKIE_NAME}=${loggedOutRaw}`);
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('SESSION_REVOKED');
+
+    // Sibling session in the same family must NOT be revoked by ordinary logout replay
+    const sibling = await prisma.userSession.findUnique({
+      where: { refreshTokenHash: hashRefreshToken(activeRaw) },
+    });
+    expect(sibling?.revokedAt).toBeNull();
   });
 
   it('logs out all sessions for an authenticated user', async () => {

@@ -82,6 +82,7 @@ export const authRepository = {
         },
         data: {
           revokedAt: params.now,
+          rotatedAt: params.now,
           lastUsedAt: params.now,
         },
       });

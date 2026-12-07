@@ -119,8 +119,8 @@ export const authService = {
     const now = new Date();
 
     if (session.revokedAt !== null) {
-      // Rotated tokens always have lastUsedAt set; ordinary logout leaves lastUsedAt null.
-      if (session.lastUsedAt !== null) {
+      // Only rotated tokens have rotatedAt set; ordinary logout leaves rotatedAt null.
+      if (session.rotatedAt !== null) {
         await authRepository.revokeSessionFamily(session.sessionFamilyId, now);
         throw new AppError(
           'Refresh token reuse detected. Session family has been revoked.',
