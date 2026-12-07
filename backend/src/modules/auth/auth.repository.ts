@@ -1,0 +1,139 @@
+import type { User, UserSession } from '@prisma/client';
+import { prisma } from '../../infrastructure/database/prisma';
+
+export type SessionWithUser = UserSession & { user: User };
+
+export const authRepository = {
+  async findUserByEmail(email: string): Promise<User | null> {
+    return prisma.user.findUnique({ where: { email } });
+  },
+
+  async findUserById(id: string): Promise<User | null> {
+    return prisma.user.findUnique({ where: { id } });
+  },
+
+  async createUserWithSession(params: {
+    name: string;
+    email: string;
+    passwordHash: string;
+    sessionFamilyId: string;
+    refreshTokenHash: string;
+    expiresAt: Date;
+  }): Promise<User> {
+    return prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          name: params.name,
+          email: params.email,
+          passwordHash: params.passwordHash,
+        },
+      });
+
+      await tx.userSession.create({
+        data: {
+          userId: user.id,
+          sessionFamilyId: params.sessionFamilyId,
+          refreshTokenHash: params.refreshTokenHash,
+          expiresAt: params.expiresAt,
+        },
+      });
+
+      return user;
+    });
+  },
+
+  async createSession(params: {
+    userId: string;
+    sessionFamilyId: string;
+    refreshTokenHash: string;
+    expiresAt: Date;
+  }): Promise<UserSession> {
+    return prisma.userSession.create({
+      data: {
+        userId: params.userId,
+        sessionFamilyId: params.sessionFamilyId,
+        refreshTokenHash: params.refreshTokenHash,
+        expiresAt: params.expiresAt,
+      },
+    });
+  },
+
+  async findSessionByTokenHash(refreshTokenHash: string): Promise<SessionWithUser | null> {
+    return prisma.userSession.findUnique({
+      where: { refreshTokenHash },
+      include: { user: true },
+    });
+  },
+
+  async rotateSessionAtomically(params: {
+    sessionId: string;
+    userId: string;
+    sessionFamilyId: string;
+    newRefreshTokenHash: string;
+    newExpiresAt: Date;
+    now: Date;
+  }): Promise<UserSession | null> {
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.userSession.updateMany({
+        where: {
+          id: params.sessionId,
+          revokedAt: null,
+          expiresAt: { gt: params.now },
+        },
+        data: {
+          revokedAt: params.now,
+          lastUsedAt: params.now,
+        },
+      });
+
+      if (updated.count !== 1) {
+        return null;
+      }
+
+      return tx.userSession.create({
+        data: {
+          userId: params.userId,
+          sessionFamilyId: params.sessionFamilyId,
+          refreshTokenHash: params.newRefreshTokenHash,
+          expiresAt: params.newExpiresAt,
+        },
+      });
+    });
+  },
+
+  async revokeSessionFamily(sessionFamilyId: string, now: Date): Promise<void> {
+    await prisma.userSession.updateMany({
+      where: {
+        sessionFamilyId,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: now,
+      },
+    });
+  },
+
+  async revokeSessionByTokenHash(refreshTokenHash: string, now: Date): Promise<void> {
+    await prisma.userSession.updateMany({
+      where: {
+        refreshTokenHash,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: now,
+      },
+    });
+  },
+
+  async revokeAllUserSessions(userId: string, now: Date): Promise<void> {
+    await prisma.userSession.updateMany({
+      where: {
+        userId,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: now,
+      },
+    });
+  },
+};
