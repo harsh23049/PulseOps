@@ -13,7 +13,7 @@ import { authRepository } from './auth.repository';
 import type { AuthResult, SafeUser } from './auth.types';
 import type { LoginInput, RegisterInput } from './auth.validation';
 
-function toSafeUser(user: User): SafeUser {
+export function toSafeUser(user: User): SafeUser {
   return {
     id: user.id,
     name: user.name,
@@ -25,6 +25,27 @@ function toSafeUser(user: User): SafeUser {
 }
 
 export const authService = {
+  async createSessionForUser(user: User): Promise<AuthResult> {
+    const refreshToken = generateRefreshToken();
+    const refreshTokenHash = hashRefreshToken(refreshToken);
+    const sessionFamilyId = crypto.randomUUID();
+    const expiresAt = getRefreshTokenExpiresAt();
+
+    await authRepository.createSession({
+      userId: user.id,
+      sessionFamilyId,
+      refreshTokenHash,
+      expiresAt,
+    });
+
+    const accessToken = generateAccessToken(user.id);
+
+    return {
+      user: toSafeUser(user),
+      accessToken,
+      refreshToken,
+    };
+  },
   async register(input: RegisterInput): Promise<AuthResult> {
     const email = input.email.trim().toLowerCase();
     const existing = await authRepository.findUserByEmail(email);
@@ -83,25 +104,7 @@ export const authService = {
       throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
     }
 
-    const refreshToken = generateRefreshToken();
-    const refreshTokenHash = hashRefreshToken(refreshToken);
-    const sessionFamilyId = crypto.randomUUID();
-    const expiresAt = getRefreshTokenExpiresAt();
-
-    await authRepository.createSession({
-      userId: user.id,
-      sessionFamilyId,
-      refreshTokenHash,
-      expiresAt,
-    });
-
-    const accessToken = generateAccessToken(user.id);
-
-    return {
-      user: toSafeUser(user),
-      accessToken,
-      refreshToken,
-    };
+    return authService.createSessionForUser(user);
   },
 
   async refresh(rawRefreshToken: string | undefined): Promise<AuthResult> {
