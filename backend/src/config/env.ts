@@ -1,7 +1,15 @@
+import path from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-dotenv.config();
+const envFile = process.env.NODE_ENV === 'test' ? '.env.test' : '.env';
+dotenv.config({ path: path.resolve(process.cwd(), envFile) });
+
+function parseTrustProxy(value: string): boolean | number {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return Number(value);
+}
 
 const envSchema = z
   .object({
@@ -21,6 +29,20 @@ const envSchema = z
       .enum(['true', 'false'])
       .optional()
       .transform((val) => (val === undefined ? undefined : val === 'true')),
+    TRUST_PROXY: z
+      .string()
+      .refine((v) => v === 'true' || v === 'false' || /^\d+$/.test(v), {
+        message: 'TRUST_PROXY must be true, false, or a non-negative integer hop count',
+      })
+      .default('false'),
+    RATE_LIMIT_WINDOW_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(15 * 60 * 1000),
+    AUTH_LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+    AUTH_REGISTER_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+    AUTH_REFRESH_RATE_LIMIT: z.coerce.number().int().positive().default(30),
   })
   .superRefine((data, ctx) => {
     const isSecure = data.REFRESH_COOKIE_SECURE ?? data.NODE_ENV === 'production';
@@ -43,4 +65,5 @@ if (!parsed.success) {
 export const env = {
   ...parsed.data,
   COOKIE_SECURE: parsed.data.REFRESH_COOKIE_SECURE ?? parsed.data.NODE_ENV === 'production',
+  TRUST_PROXY_SETTING: parseTrustProxy(parsed.data.TRUST_PROXY),
 };

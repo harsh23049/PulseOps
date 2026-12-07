@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { assertConnectedToTestDatabase } from '../../../tests/dbGuard';
 import { createApp } from '../../app';
 import { env } from '../../config/env';
 import { prisma } from '../../infrastructure/database/prisma';
-import { hashRefreshToken } from './auth.crypto';
+import { generateAccessToken, hashRefreshToken } from './auth.crypto';
 
 const app = createApp();
 const TEST_EMAIL_DOMAIN = '@auth-test.pulseops.local';
@@ -39,9 +40,11 @@ function getSetCookieLine(setCookieHeader: string[] | string | undefined, name: 
 describe('Auth Module Integration Tests', () => {
   beforeAll(async () => {
     await prisma.$connect();
+    await assertConnectedToTestDatabase(prisma);
   });
 
   afterAll(async () => {
+    await assertConnectedToTestDatabase(prisma);
     await prisma.user.deleteMany({
       where: { email: { endsWith: TEST_EMAIL_DOMAIN } },
     });
@@ -378,12 +381,14 @@ describe('Auth Module Integration Tests', () => {
     expect(invalidRes.status).toBe(401);
 
     const email = uniqueEmail('me');
-    const regRes = await request(app).post('/api/v1/auth/register').send({
-      name: 'Ivan',
-      email,
-      password: 'StrongPassword123!',
+    const user = await prisma.user.create({
+      data: {
+        name: 'Ivan',
+        email,
+        passwordHash: null,
+      },
     });
-    const accessToken = regRes.body.data.accessToken as string;
+    const accessToken = generateAccessToken(user.id);
 
     const meRes = await request(app)
       .get('/api/v1/auth/me')
