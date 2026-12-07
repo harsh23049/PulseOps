@@ -49,3 +49,8 @@ export const refreshRateLimiter = createAuthRateLimiter({
   limit: env.AUTH_REFRESH_RATE_LIMIT,
   message: 'Too many token refresh attempts. Please try again later.',
 });
+
+export const oauthRateLimiter = createAuthRateLimiter({
+  limit: 20,
+  message: 'Too many OAuth attempts. Please try again later.',
+});

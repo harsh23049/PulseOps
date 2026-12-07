@@ -8,6 +8,7 @@ import {
 } from '../../middleware/rateLimiters';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { authController } from './auth.controller';
+import { oauthRouter } from './oauth/oauth.routes';
 
 const authRouter = Router();
 
@@ -22,5 +23,6 @@ authRouter.post(
 authRouter.post('/logout', validateCsrfOrigin, asyncHandler(authController.logout));
 authRouter.post('/logout-all', authenticate, asyncHandler(authController.logoutAll));
 authRouter.get('/me', authenticate, asyncHandler(authController.me));
+authRouter.use('/google', oauthRouter);
 
 export { authRouter };
