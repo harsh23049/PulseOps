@@ -5,7 +5,10 @@ import helmet from 'helmet';
 import { env } from './config/env';
 import { checkDatabaseConnection } from './infrastructure/database/prisma';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { apiKeysRouter } from './modules/api-keys/api-keys.routes';
 import { authRouter } from './modules/auth/auth.routes';
+import { projectsRouter } from './modules/projects/projects.routes';
+import { workspacesRouter } from './modules/workspaces/workspaces.routes';
 import { sendSuccess } from './utils/apiResponse';
 
 export function createApp(): express.Application {
@@ -35,6 +38,12 @@ export function createApp(): express.Application {
   });
 
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/workspaces', workspacesRouter);
+  app.use('/api/v1/workspaces/:workspaceId/projects', projectsRouter);
+  app.use(
+    '/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/api-keys',
+    apiKeysRouter,
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);
