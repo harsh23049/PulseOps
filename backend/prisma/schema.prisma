@@ -28,9 +28,10 @@ model User {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships   WorkspaceMember[]
-  oauthAccounts OAuthAccount[]
-  sessions      UserSession[]
+  memberships     WorkspaceMember[]
+  oauthAccounts   OAuthAccount[]
+  sessions        UserSession[]
+  sentInvitations WorkspaceInvitation[] @relation("InvitedByUser")
 
   @@map("users")
 }
@@ -75,11 +76,32 @@ model Workspace {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  members  WorkspaceMember[]
-  projects Project[]
+  members     WorkspaceMember[]
+  projects    Project[]
+  invitations WorkspaceInvitation[]
 
   @@index([archivedAt])
   @@map("workspaces")
+}
+
+model WorkspaceInvitation {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  email       String        @db.VarChar(255)
+  role        WorkspaceRole @default(MEMBER)
+  tokenHash   String        @unique @map("token_hash") @db.VarChar(64)
+  invitedById String        @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime      @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime?     @map("accepted_at") @db.Timestamptz(3)
+  revokedAt   DateTime?     @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User      @relation("InvitedByUser", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, email])
+  @@index([email])
+  @@map("workspace_invitations")
 }
 
 model WorkspaceMember {
