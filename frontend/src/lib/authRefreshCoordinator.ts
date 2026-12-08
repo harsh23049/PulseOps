@@ -122,6 +122,8 @@ export async function coordinateTokenRefresh(
         accessToken: nextToken,
         completedAt,
       } satisfies AuthChannelMessage);
+      // Allow BroadcastChannel message delivery to waiting tabs before releasing the lock.
+      await new Promise((resolve) => setTimeout(resolve, 25));
       return { status: 'success', accessToken: nextToken };
     } catch (err) {
       if (isTerminalAuthError(err)) {
