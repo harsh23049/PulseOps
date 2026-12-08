@@ -105,10 +105,10 @@ test.describe('Frontend Auth Integration', () => {
     await expect(tab2.getByRole('heading', { name: `Welcome, ${user.name}` })).toBeVisible();
 
     let refreshRequestCount = 0;
-    context.on('request', (req) => {
-      if (req.url().includes('/api/v1/auth/refresh') && req.method() === 'POST') {
-        refreshRequestCount += 1;
-      }
+    await context.route('**/api/v1/auth/refresh', async (route) => {
+      refreshRequestCount += 1;
+      await new Promise((r) => setTimeout(r, 80));
+      await route.continue();
     });
 
     // Simulate simultaneous expired-access-token 401s across both open tabs
@@ -145,10 +145,20 @@ test.describe('Frontend Auth Integration', () => {
       await route.continue();
     });
 
+    const refreshResponsePromise = tab1.waitForResponse(
+      (res) => res.url().includes('/api/v1/auth/refresh') && res.request().method() === 'POST',
+    );
+    const tab2MePromise = tab2.waitForResponse(
+      (res) => res.url().includes('/api/v1/auth/me') && res.status() === 200,
+    );
+
     await Promise.all([
       tab1.getByRole('button', { name: 'Verify session' }).click(),
       tab2.getByRole('button', { name: 'Verify session' }).click(),
     ]);
+
+    await refreshResponsePromise;
+    await tab2MePromise;
 
     await expect(tab1).toHaveURL(/\/dashboard$/);
     await expect(tab2).toHaveURL(/\/dashboard$/);
