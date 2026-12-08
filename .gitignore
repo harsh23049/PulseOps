@@ -38,6 +38,8 @@ Thumbs.db
 
 # Testing & Coverage
 coverage/
+test-results/
+playwright-report/
 
 # Prisma
 backend/prisma/migrations/*.sql.bak

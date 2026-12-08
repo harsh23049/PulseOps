@@ -1,19 +1,53 @@
+import axios from 'axios';
+
 type AuthChannelMessage =
   | { type: 'REFRESH_SUCCESS'; accessToken: string; completedAt: number }
   | { type: 'REFRESH_FAILED'; completedAt: number }
   | { type: 'LOGOUT' };
 
+type AuthChannelListener = (message: AuthChannelMessage) => void;
+
+export type RefreshResult =
+  | { status: 'success'; accessToken: string }
+  | { status: 'terminal_failure' }
+  | { status: 'transient_failure' };
+
 const CHANNEL_NAME = 'pulseops_auth_refresh';
 const LOCK_NAME = 'pulseops_auth_refresh_lock';
 
 let inMemoryAccessToken: string | null = null;
-let inFlightRefresh: Promise<string | null> | null = null;
+let inFlightRefresh: Promise<RefreshResult> | null = null;
 let lastRefresh: { token: string; completedAt: number } | null = null;
+const listeners = new Set<AuthChannelListener>();
+
+function isValidAuthChannelMessage(data: unknown): data is AuthChannelMessage {
+  if (typeof data !== 'object' || data === null) return false;
+  const record = data as Record<string, unknown>;
+
+  if (record.type === 'LOGOUT') return true;
+  if (record.type === 'REFRESH_FAILED') return typeof record.completedAt === 'number';
+  if (record.type === 'REFRESH_SUCCESS') {
+    return typeof record.accessToken === 'string' && typeof record.completedAt === 'number';
+  }
+  return false;
+}
+
+function isTerminalAuthError(err: unknown): boolean {
+  if (axios.isAxiosError(err)) {
+    const status = err.response?.status;
+    return status === 401 || status === 403;
+  }
+  return false;
+}
 
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
 
 if (channel) {
-  channel.onmessage = (event: MessageEvent<AuthChannelMessage>) => {
+  channel.onmessage = (event: MessageEvent<unknown>) => {
+    if (!isValidAuthChannelMessage(event.data)) {
+      return;
+    }
+
     const msg = event.data;
     if (msg.type === 'REFRESH_SUCCESS') {
       inMemoryAccessToken = msg.accessToken;
@@ -22,6 +56,17 @@ if (channel) {
       inMemoryAccessToken = null;
       lastRefresh = null;
     }
+
+    for (const listener of listeners) {
+      listener(msg);
+    }
+  };
+}
+
+export function subscribeAuthChannel(listener: AuthChannelListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
   };
 }
 
@@ -29,11 +74,13 @@ export function getAccessToken(): string | null {
   return inMemoryAccessToken;
 }
 
-export function setAccessToken(token: string | null): void {
+export function setAccessToken(token: string | null, broadcastLogout = true): void {
   inMemoryAccessToken = token;
   if (token === null) {
     lastRefresh = null;
-    channel?.postMessage({ type: 'LOGOUT' } satisfies AuthChannelMessage);
+    if (broadcastLogout) {
+      channel?.postMessage({ type: 'LOGOUT' } satisfies AuthChannelMessage);
+    }
   }
 }
 
@@ -46,23 +93,23 @@ async function runWithCrossTabLock<T>(fn: () => Promise<T>): Promise<T> {
 
 /**
  * Coordinates access-token refresh across concurrent requests within a tab
- * (single in-flight Promise) and across browser tabs (Web Locks + BroadcastChannel)
- * so legitimate concurrent 401s do not trigger backend refresh-token reuse detection.
+ * (single in-flight Promise) and across browser tabs (Web Locks + BroadcastChannel).
+ * Distinguishes terminal auth failures (401/403) from transient network/5xx errors
+ * so temporary connectivity issues do not wipe valid sessions across tabs.
  */
 export async function coordinateTokenRefresh(
   refreshFn: () => Promise<string>,
-): Promise<string | null> {
+): Promise<RefreshResult> {
   if (inFlightRefresh) {
     return inFlightRefresh;
   }
 
   const requestStartedAt = Date.now();
 
-  inFlightRefresh = runWithCrossTabLock(async () => {
-    // If another tab completed a refresh while we waited for the lock, reuse its token.
+  inFlightRefresh = runWithCrossTabLock(async (): Promise<RefreshResult> => {
     if (lastRefresh && lastRefresh.completedAt >= requestStartedAt) {
       inMemoryAccessToken = lastRefresh.token;
-      return lastRefresh.token;
+      return { status: 'success', accessToken: lastRefresh.token };
     }
 
     try {
@@ -75,15 +122,20 @@ export async function coordinateTokenRefresh(
         accessToken: nextToken,
         completedAt,
       } satisfies AuthChannelMessage);
-      return nextToken;
-    } catch {
-      inMemoryAccessToken = null;
-      lastRefresh = null;
-      channel?.postMessage({
-        type: 'REFRESH_FAILED',
-        completedAt: Date.now(),
-      } satisfies AuthChannelMessage);
-      return null;
+      return { status: 'success', accessToken: nextToken };
+    } catch (err) {
+      if (isTerminalAuthError(err)) {
+        inMemoryAccessToken = null;
+        lastRefresh = null;
+        channel?.postMessage({
+          type: 'REFRESH_FAILED',
+          completedAt: Date.now(),
+        } satisfies AuthChannelMessage);
+        return { status: 'terminal_failure' };
+      }
+
+      // Transient network/5xx error: preserve session state so user is not logged out.
+      return { status: 'transient_failure' };
     }
   }).finally(() => {
     inFlightRefresh = null;
