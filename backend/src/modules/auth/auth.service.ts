@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Prisma, type User } from '@prisma/client';
 import { AppError } from '../../utils/AppError';
+import { notificationsService } from '../notifications/notifications.service';
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -104,6 +105,7 @@ export const authService = {
       throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
     }
 
+    await notificationsService.associatePendingInvitationsForUser(user);
     return authService.createSessionForUser(user);
   },
 

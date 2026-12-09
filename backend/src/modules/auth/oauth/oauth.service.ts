@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { env } from '../../../config/env';
 import { AppError } from '../../../utils/AppError';
+import { notificationsService } from '../../notifications/notifications.service';
 import { authService } from '../auth.service';
 import { googleOAuthProvider } from './googleOAuth.provider';
 import { oauthRepository } from './oauth.repository';
@@ -103,6 +104,7 @@ export const oauthService = {
     });
 
     const user = await resolveGoogleLoginUser(identity);
+    await notificationsService.associatePendingInvitationsForUser(user);
     return authService.createSessionForUser(user);
   },
 
