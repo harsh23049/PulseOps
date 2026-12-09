@@ -1,4 +1,5 @@
 import type { WorkspaceRole } from '@prisma/client';
+import type { VerifiedProjectApiKeyContext } from '../modules/api-keys/api-keys.types';
 import type { AuthenticatedUser } from '../modules/auth/auth.types';
 
 export interface WorkspaceContext {
@@ -12,6 +13,7 @@ declare global {
     interface Request {
       user?: AuthenticatedUser;
       workspaceContext?: WorkspaceContext;
+      apiKeyContext?: VerifiedProjectApiKeyContext;
     }
   }
 }

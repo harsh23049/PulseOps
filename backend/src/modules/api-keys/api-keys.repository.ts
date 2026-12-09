@@ -122,4 +122,11 @@ export const apiKeysRepository = {
       },
     });
   },
+
+  async touchLastUsedAt(keyId: string, now: Date): Promise<void> {
+    await prisma.projectApiKey.updateMany({
+      where: { id: keyId },
+      data: { lastUsedAt: now },
+    });
+  },
 };

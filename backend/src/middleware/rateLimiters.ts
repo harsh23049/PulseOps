@@ -54,3 +54,9 @@ export const oauthRateLimiter = createAuthRateLimiter({
   limit: 20,
   message: 'Too many OAuth attempts. Please try again later.',
 });
+
+export const telemetryIngestRateLimiter = createAuthRateLimiter({
+  limit: env.TELEMETRY_INGEST_RATE_LIMIT,
+  windowMs: 60 * 1000,
+  message: 'Telemetry ingestion rate limit exceeded. Please retry later.',
+});

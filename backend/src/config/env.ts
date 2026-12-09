@@ -53,6 +53,7 @@ const envSchema = z
     AUTH_LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
     AUTH_REGISTER_RATE_LIMIT: z.coerce.number().int().positive().default(10),
     AUTH_REFRESH_RATE_LIMIT: z.coerce.number().int().positive().default(30),
+    TELEMETRY_INGEST_RATE_LIMIT: z.coerce.number().int().positive().default(120),
     GOOGLE_CLIENT_ID: optionalNonEmptyString,
     GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
     GOOGLE_CALLBACK_URL: z
