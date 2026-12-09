@@ -145,8 +145,16 @@ test.describe('Frontend Auth Integration', () => {
       await route.continue();
     });
 
-    const refreshResponsePromise = tab1.waitForResponse(
-      (res) => res.url().includes('/api/v1/auth/refresh') && res.request().method() === 'POST',
+    const refreshResponsePromise = Promise.race([
+      tab1.waitForResponse(
+        (res) => res.url().includes('/api/v1/auth/refresh') && res.request().method() === 'POST',
+      ),
+      tab2.waitForResponse(
+        (res) => res.url().includes('/api/v1/auth/refresh') && res.request().method() === 'POST',
+      ),
+    ]);
+    const tab1MePromise = tab1.waitForResponse(
+      (res) => res.url().includes('/api/v1/auth/me') && res.status() === 200,
     );
     const tab2MePromise = tab2.waitForResponse(
       (res) => res.url().includes('/api/v1/auth/me') && res.status() === 200,
@@ -158,6 +166,7 @@ test.describe('Frontend Auth Integration', () => {
     ]);
 
     await refreshResponsePromise;
+    await tab1MePromise;
     await tab2MePromise;
 
     await expect(tab1).toHaveURL(/\/dashboard$/);
