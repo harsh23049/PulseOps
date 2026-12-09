@@ -7,7 +7,9 @@ import { checkDatabaseConnection } from './infrastructure/database/prisma';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { apiKeysRouter } from './modules/api-keys/api-keys.routes';
 import { authRouter } from './modules/auth/auth.routes';
+import { notificationsRouter } from './modules/notifications/notifications.routes';
 import { projectsRouter } from './modules/projects/projects.routes';
+import { invitationsRouter } from './modules/workspaces/invitations.routes';
 import { workspacesRouter } from './modules/workspaces/workspaces.routes';
 import { sendSuccess } from './utils/apiResponse';
 
@@ -38,6 +40,8 @@ export function createApp(): express.Application {
   });
 
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/notifications', notificationsRouter);
+  app.use('/api/v1/invitations', invitationsRouter);
   app.use('/api/v1/workspaces', workspacesRouter);
   app.use('/api/v1/workspaces/:workspaceId/projects', projectsRouter);
   app.use(

@@ -116,4 +116,16 @@ export const workspacesController = {
     const workspace = await workspacesService.acceptInvitation(req.user!.id, input.token);
     return sendSuccess(res, { workspace });
   },
+
+  async acceptInvitationById(req: Request, res: Response): Promise<Response> {
+    const invitationId = uuidParamSchema.parse(req.params.id);
+    const workspace = await workspacesService.acceptInvitationById(req.user!.id, invitationId);
+    return sendSuccess(res, { workspace });
+  },
+
+  async declineInvitationById(req: Request, res: Response): Promise<Response> {
+    const invitationId = uuidParamSchema.parse(req.params.id);
+    const result = await workspacesService.declineInvitationById(req.user!.id, invitationId);
+    return sendSuccess(res, result);
+  },
 };
