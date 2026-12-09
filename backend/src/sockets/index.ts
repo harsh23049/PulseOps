@@ -71,7 +71,12 @@ export function emitNotificationToUser(userId: string, notification: Notificatio
   if (!io) {
     return;
   }
-  io.to(getUserRoom(userId)).emit('notification:created', { notification });
+  try {
+    io.to(getUserRoom(userId)).emit('notification:created', { notification });
+  } catch (err) {
+    // Best-effort real-time delivery; HTTP APIs remain the source of truth.
+    console.error('Failed to emit socket notification', err);
+  }
 }
 
 export function disconnectSessionSockets(sessionFamilyId: string): void {
