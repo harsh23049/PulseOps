@@ -1,10 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import {
-  getAccessToken,
-  subscribeAccessTokenChange,
-} from '../../../lib/authRefreshCoordinator';
+import { getAccessToken, subscribeAccessTokenChange } from '../../../lib/authRefreshCoordinator';
 import { useAuth } from '../../auth/context/AuthContext';
 
 function resolveSocketOrigin(): string {
