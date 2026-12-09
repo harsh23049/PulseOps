@@ -1,0 +1,9 @@
+import { z } from 'zod';
+
+export const listNotificationsQuerySchema = z.object({
+  unreadOnly: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
