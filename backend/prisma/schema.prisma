@@ -19,6 +19,18 @@ enum EnvironmentType {
   PRODUCTION
 }
 
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+}
+
+enum NotificationType {
+  WORKSPACE_INVITATION
+  SYSTEM
+}
+
 model User {
   id            String   @id @default(uuid()) @db.Uuid
   name          String   @db.VarChar(120)
@@ -28,10 +40,12 @@ model User {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships     WorkspaceMember[]
-  oauthAccounts   OAuthAccount[]
-  sessions        UserSession[]
-  sentInvitations WorkspaceInvitation[] @relation("InvitedByUser")
+  memberships         WorkspaceMember[]
+  oauthAccounts       OAuthAccount[]
+  sessions            UserSession[]
+  sentInvitations     WorkspaceInvitation[] @relation("InvitedByUser")
+  receivedInvitations WorkspaceInvitation[] @relation("InvitedUser")
+  notifications       Notification[]
 
   @@map("users")
 }
@@ -85,23 +99,49 @@ model Workspace {
 }
 
 model WorkspaceInvitation {
-  id          String        @id @default(uuid()) @db.Uuid
-  workspaceId String        @map("workspace_id") @db.Uuid
-  email       String        @db.VarChar(255)
-  role        WorkspaceRole @default(MEMBER)
-  tokenHash   String        @unique @map("token_hash") @db.VarChar(64)
-  invitedById String        @map("invited_by_id") @db.Uuid
-  expiresAt   DateTime      @map("expires_at") @db.Timestamptz(3)
-  acceptedAt  DateTime?     @map("accepted_at") @db.Timestamptz(3)
-  revokedAt   DateTime?     @map("revoked_at") @db.Timestamptz(3)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  id            String           @id @default(uuid()) @db.Uuid
+  workspaceId   String           @map("workspace_id") @db.Uuid
+  email         String           @db.VarChar(255)
+  role          WorkspaceRole    @default(MEMBER)
+  status        InvitationStatus @default(PENDING)
+  tokenHash     String           @unique @map("token_hash") @db.VarChar(64)
+  invitedById   String           @map("invited_by_id") @db.Uuid
+  invitedUserId String?          @map("invited_user_id") @db.Uuid
+  expiresAt     DateTime         @map("expires_at") @db.Timestamptz(3)
+  acceptedAt    DateTime?        @map("accepted_at") @db.Timestamptz(3)
+  declinedAt    DateTime?        @map("declined_at") @db.Timestamptz(3)
+  revokedAt     DateTime?        @map("revoked_at") @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  invitedBy User      @relation("InvitedByUser", fields: [invitedById], references: [id], onDelete: Cascade)
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy     User           @relation("InvitedByUser", fields: [invitedById], references: [id], onDelete: Cascade)
+  invitedUser   User?          @relation("InvitedUser", fields: [invitedUserId], references: [id], onDelete: SetNull)
+  notifications Notification[]
 
   @@index([workspaceId, email])
-  @@index([email])
+  @@index([email, status])
+  @@index([invitedUserId])
   @@map("workspace_invitations")
+}
+
+model Notification {
+  id           String           @id @default(uuid()) @db.Uuid
+  userId       String           @map("user_id") @db.Uuid
+  type         NotificationType
+  title        String           @db.VarChar(200)
+  message      String           @db.VarChar(500)
+  metadata     Json             @default("{}")
+  invitationId String?          @map("invitation_id") @db.Uuid
+  readAt       DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invitation WorkspaceInvitation? @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, invitationId, type])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt])
+  @@map("notifications")
 }
 
 model WorkspaceMember {
