@@ -1,19 +1,26 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { RequestHandler } from 'express';
+import { PulseOps } from './client';
+import type { PulseOpsConfig } from './types';
 
-export interface PulseOpsConfig {
-  apiKey: string;
-  serviceName: string;
-  endpoint: string;
-  environment?: string;
+export { PulseOps } from './client';
+export type {
+  PulseOpsConfig,
+  PulseOpsEnvironment,
+  PulseOpsStats,
+  TelemetryErrorMetadata,
+  TelemetryEvent,
+} from './types';
+
+let defaultClient: PulseOps | null = null;
+
+export function init(config: PulseOpsConfig): PulseOps {
+  defaultClient = new PulseOps(config);
+  return defaultClient;
 }
 
-export function init(_config: PulseOpsConfig): void {
-  // SDK initialization will be implemented in the telemetry milestone.
-}
-
-export function requestMiddleware() {
-  return (_req: Request, _res: Response, next: NextFunction): void => {
-    // Telemetry capture will be implemented in the telemetry milestone.
-    next();
-  };
+export function requestMiddleware(): RequestHandler {
+  if (!defaultClient) {
+    return (_req, _res, next) => next();
+  }
+  return defaultClient.middleware();
 }
