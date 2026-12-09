@@ -114,16 +114,27 @@ export const authRepository = {
     });
   },
 
-  async revokeSessionByTokenHash(refreshTokenHash: string, now: Date): Promise<void> {
-    await prisma.userSession.updateMany({
+  async revokeSessionByTokenHash(refreshTokenHash: string, now: Date): Promise<string | null> {
+    const session = await prisma.userSession.findUnique({
+      where: { refreshTokenHash },
+      select: { id: true, sessionFamilyId: true, revokedAt: true },
+    });
+
+    if (!session || session.revokedAt !== null) {
+      return null;
+    }
+
+    const result = await prisma.userSession.updateMany({
       where: {
-        refreshTokenHash,
+        id: session.id,
         revokedAt: null,
       },
       data: {
         revokedAt: now,
       },
     });
+
+    return result.count === 1 ? session.sessionFamilyId : null;
   },
 
   async revokeAllUserSessions(userId: string, now: Date): Promise<void> {

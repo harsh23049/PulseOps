@@ -17,8 +17,13 @@ export async function verifyPassword(password: string, passwordHash: string): Pr
   return bcrypt.compare(password, passwordHash);
 }
 
-export function generateAccessToken(userId: string): string {
-  return jwt.sign({ type: 'access' }, env.JWT_SECRET, {
+export function generateAccessToken(userId: string, sessionFamilyId?: string): string {
+  const payload: { type: 'access'; sid?: string } = { type: 'access' };
+  if (sessionFamilyId) {
+    payload.sid = sessionFamilyId;
+  }
+
+  return jwt.sign(payload, env.JWT_SECRET, {
     subject: userId,
     expiresIn: env.JWT_ACCESS_EXPIRES_IN as jwt.SignOptions['expiresIn'],
     algorithm: 'HS256',
@@ -38,6 +43,7 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
     return {
       sub: decoded.sub,
       type: 'access',
+      ...(typeof decoded.sid === 'string' && decoded.sid.length > 0 ? { sid: decoded.sid } : {}),
       iat: decoded.iat,
       exp: decoded.exp,
     };

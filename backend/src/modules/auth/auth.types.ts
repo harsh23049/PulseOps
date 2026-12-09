@@ -14,6 +14,7 @@ export interface AuthenticatedUser {
 export interface AccessTokenPayload {
   sub: string;
   type: 'access';
+  sid?: string;
   iat?: number;
   exp?: number;
 }

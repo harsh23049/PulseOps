@@ -10,6 +10,10 @@ function getUserRoom(userId: string): string {
   return `user:${userId}`;
 }
 
+function getSessionRoom(sessionFamilyId: string): string {
+  return `session:${sessionFamilyId}`;
+}
+
 export function initializeSockets(httpServer: HttpServer): Server {
   io = new Server(httpServer, {
     cors: {
@@ -36,6 +40,9 @@ export function initializeSockets(httpServer: HttpServer): Server {
     try {
       const payload = verifyAccessToken(rawToken);
       socket.data.userId = payload.sub;
+      if (payload.sid) {
+        socket.data.sessionFamilyId = payload.sid;
+      }
       next();
     } catch {
       next(new Error('UNAUTHORIZED'));
@@ -49,8 +56,12 @@ export function initializeSockets(httpServer: HttpServer): Server {
       return;
     }
 
-    // Server authorizes and assigns the user's private room; clients cannot subscribe to arbitrary IDs.
+    // Server authorizes and assigns private rooms; clients cannot subscribe to arbitrary IDs.
     void socket.join(getUserRoom(userId));
+    const sessionFamilyId = socket.data.sessionFamilyId as string | undefined;
+    if (sessionFamilyId) {
+      void socket.join(getSessionRoom(sessionFamilyId));
+    }
   });
 
   return io;
@@ -61,6 +72,20 @@ export function emitNotificationToUser(userId: string, notification: Notificatio
     return;
   }
   io.to(getUserRoom(userId)).emit('notification:created', { notification });
+}
+
+export function disconnectSessionSockets(sessionFamilyId: string): void {
+  if (!io || !sessionFamilyId) {
+    return;
+  }
+  io.in(getSessionRoom(sessionFamilyId)).disconnectSockets(true);
+}
+
+export function disconnectUserSockets(userId: string): void {
+  if (!io || !userId) {
+    return;
+  }
+  io.in(getUserRoom(userId)).disconnectSockets(true);
 }
 
 export function getSocketServer(): Server {

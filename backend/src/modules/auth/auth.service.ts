@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { Prisma, type User } from '@prisma/client';
+import { disconnectSessionSockets, disconnectUserSockets } from '../../sockets';
 import { AppError } from '../../utils/AppError';
 import { notificationsService } from '../notifications/notifications.service';
 import {
@@ -39,7 +40,7 @@ export const authService = {
       expiresAt,
     });
 
-    const accessToken = generateAccessToken(user.id);
+    const accessToken = generateAccessToken(user.id, sessionFamilyId);
 
     return {
       user: toSafeUser(user),
@@ -82,7 +83,7 @@ export const authService = {
       throw err;
     }
 
-    const accessToken = generateAccessToken(user.id);
+    const accessToken = generateAccessToken(user.id, sessionFamilyId);
 
     return {
       user: toSafeUser(user),
@@ -127,6 +128,7 @@ export const authService = {
       // Only rotated tokens have rotatedAt set; ordinary logout leaves rotatedAt null.
       if (session.rotatedAt !== null) {
         await authRepository.revokeSessionFamily(session.sessionFamilyId, now);
+        disconnectSessionSockets(session.sessionFamilyId);
         throw new AppError(
           'Refresh token reuse detected. Session family has been revoked.',
           401,
@@ -157,7 +159,7 @@ export const authService = {
       throw new AppError('Refresh token is no longer valid', 401, 'CONCURRENT_REFRESH_CONFLICT');
     }
 
-    const accessToken = generateAccessToken(session.userId);
+    const accessToken = generateAccessToken(session.userId, session.sessionFamilyId);
 
     return {
       user: toSafeUser(session.user),
@@ -172,11 +174,18 @@ export const authService = {
     }
 
     const refreshTokenHash = hashRefreshToken(rawRefreshToken);
-    await authRepository.revokeSessionByTokenHash(refreshTokenHash, new Date());
+    const sessionFamilyId = await authRepository.revokeSessionByTokenHash(
+      refreshTokenHash,
+      new Date(),
+    );
+    if (sessionFamilyId) {
+      disconnectSessionSockets(sessionFamilyId);
+    }
   },
 
   async logoutAll(userId: string): Promise<void> {
     await authRepository.revokeAllUserSessions(userId, new Date());
+    disconnectUserSockets(userId);
   },
 
   async getMe(userId: string): Promise<SafeUser> {
