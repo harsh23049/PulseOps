@@ -445,7 +445,11 @@ export const workspacesService = {
     }
 
     if (invitation.invitedUserId !== null && invitation.invitedUserId !== user.id) {
-      throw new AppError('This invitation belongs to another user', 403, 'INVITATION_EMAIL_MISMATCH');
+      throw new AppError(
+        'This invitation belongs to another user',
+        403,
+        'INVITATION_EMAIL_MISMATCH',
+      );
     }
 
     const existingMember = await workspacesRepository.findMemberByUserId(
@@ -508,7 +512,11 @@ export const workspacesService = {
     }
 
     if (invitation.invitedUserId !== null && invitation.invitedUserId !== user.id) {
-      throw new AppError('This invitation belongs to another user', 403, 'INVITATION_EMAIL_MISMATCH');
+      throw new AppError(
+        'This invitation belongs to another user',
+        403,
+        'INVITATION_EMAIL_MISMATCH',
+      );
     }
 
     const now = new Date();

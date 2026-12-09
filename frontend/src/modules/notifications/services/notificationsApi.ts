@@ -27,9 +27,10 @@ export const notificationsApi = {
   },
 
   async markAllAsRead(): Promise<number> {
-    const res = await apiClient.patch<ApiSuccessEnvelope<{ updatedCount: number }>>(
-      '/notifications/read-all',
-    );
+    const res =
+      await apiClient.patch<ApiSuccessEnvelope<{ updatedCount: number }>>(
+        '/notifications/read-all',
+      );
     return res.data.data.updatedCount;
   },
 
