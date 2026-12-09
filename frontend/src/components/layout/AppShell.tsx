@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../modules/auth/context/AuthContext';
+import { NotificationBell } from '../../modules/notifications/components/NotificationBell';
+import { useNotificationSocket } from '../../modules/notifications/hooks/useNotificationSocket';
 import { workspacesApi } from '../../modules/workspaces/services/workspacesApi';
 
 interface AppShellProps {
@@ -16,6 +18,8 @@ export function AppShell({ children, onVerifySession, isVerifyingSession }: AppS
   const navigate = useNavigate();
   const location = useLocation();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  useNotificationSocket();
 
   const workspacesQuery = useQuery({
     queryKey: ['workspaces'],
@@ -114,6 +118,7 @@ export function AppShell({ children, onVerifySession, isVerifyingSession }: AppS
           </div>
 
           <div className="flex items-center gap-2.5">
+            <NotificationBell />
             {onVerifySession && (
               <button
                 type="button"
