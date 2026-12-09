@@ -7,8 +7,10 @@ import { checkDatabaseConnection } from './infrastructure/database/prisma';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { apiKeysRouter } from './modules/api-keys/api-keys.routes';
 import { authRouter } from './modules/auth/auth.routes';
+import { monitoringRouter } from './modules/monitoring/monitoring.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
 import { projectsRouter } from './modules/projects/projects.routes';
+import { telemetryRouter } from './modules/telemetry/telemetry.routes';
 import { invitationsRouter } from './modules/workspaces/invitations.routes';
 import { workspacesRouter } from './modules/workspaces/workspaces.routes';
 import { sendSuccess } from './utils/apiResponse';
@@ -24,6 +26,9 @@ export function createApp(): express.Application {
       credentials: true,
     }),
   );
+  // Telemetry ingestion enforces its own 256 KB body limit and API-key auth.
+  app.use('/api/v1/telemetry', telemetryRouter);
+
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
@@ -44,6 +49,7 @@ export function createApp(): express.Application {
   app.use('/api/v1/invitations', invitationsRouter);
   app.use('/api/v1/workspaces', workspacesRouter);
   app.use('/api/v1/workspaces/:workspaceId/projects', projectsRouter);
+  app.use('/api/v1/workspaces/:workspaceId/projects/:projectId/monitoring', monitoringRouter);
   app.use(
     '/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/api-keys',
     apiKeysRouter,
