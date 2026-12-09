@@ -1,5 +1,12 @@
-import { WorkspaceRole, type Workspace, type WorkspaceMember } from '@prisma/client';
+import {
+  InvitationStatus,
+  NotificationType,
+  WorkspaceRole,
+  type Workspace,
+  type WorkspaceMember,
+} from '@prisma/client';
 import { prisma } from '../../infrastructure/database/prisma';
+import { notificationsRepository } from '../notifications/notifications.repository';
 
 export const workspacesRepository = {
   async createWorkspaceWithOwner(params: {
@@ -229,8 +236,10 @@ export const workspacesRepository = {
       where: {
         workspaceId,
         email,
+        status: InvitationStatus.PENDING,
         revokedAt: null,
         acceptedAt: null,
+        declinedAt: null,
         expiresAt: { gt: now },
       },
     });
@@ -240,8 +249,10 @@ export const workspacesRepository = {
     return prisma.workspaceInvitation.findMany({
       where: {
         workspaceId,
+        status: InvitationStatus.PENDING,
         revokedAt: null,
         acceptedAt: null,
+        declinedAt: null,
         expiresAt: { gt: now },
       },
       include: {
@@ -253,7 +264,7 @@ export const workspacesRepository = {
     });
   },
 
-  async createInvitation(params: {
+  async createInvitationWithOptionalNotification(params: {
     workspaceId: string;
     email: string;
     role: WorkspaceRole;
@@ -261,31 +272,109 @@ export const workspacesRepository = {
     invitedById: string;
     expiresAt: Date;
   }) {
-    return prisma.workspaceInvitation.create({
-      data: params,
-      include: {
-        invitedBy: {
+    return prisma.$transaction(async (tx) => {
+      const [workspace, inviter, existingUser] = await Promise.all([
+        tx.workspace.findUniqueOrThrow({
+          where: { id: params.workspaceId },
+          select: { id: true, name: true, slug: true },
+        }),
+        tx.user.findUniqueOrThrow({
+          where: { id: params.invitedById },
           select: { id: true, name: true, email: true },
+        }),
+        tx.user.findUnique({
+          where: { email: params.email },
+          select: { id: true },
+        }),
+      ]);
+
+      const invitation = await tx.workspaceInvitation.create({
+        data: {
+          workspaceId: params.workspaceId,
+          email: params.email,
+          role: params.role,
+          status: InvitationStatus.PENDING,
+          tokenHash: params.tokenHash,
+          invitedById: params.invitedById,
+          invitedUserId: existingUser?.id ?? null,
+          expiresAt: params.expiresAt,
         },
-      },
+        include: {
+          invitedBy: {
+            select: { id: true, name: true, email: true },
+          },
+        },
+      });
+
+      const notification = existingUser
+        ? await notificationsRepository.createInvitationNotification(tx, {
+            userId: existingUser.id,
+            invitationId: invitation.id,
+            workspaceId: workspace.id,
+            workspaceName: workspace.name,
+            workspaceSlug: workspace.slug,
+            inviterName: inviter.name,
+            inviterEmail: inviter.email,
+            role: params.role,
+          })
+        : null;
+
+      return { invitation, notification };
     });
   },
 
   async revokeInvitation(workspaceId: string, invitationId: string, now: Date) {
-    return prisma.workspaceInvitation.updateMany({
-      where: {
-        id: invitationId,
-        workspaceId,
-        revokedAt: null,
-        acceptedAt: null,
-      },
-      data: { revokedAt: now },
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.workspaceInvitation.updateMany({
+        where: {
+          id: invitationId,
+          workspaceId,
+          status: InvitationStatus.PENDING,
+          revokedAt: null,
+          acceptedAt: null,
+          declinedAt: null,
+        },
+        data: {
+          status: InvitationStatus.REVOKED,
+          revokedAt: now,
+        },
+      });
+
+      if (updated.count > 0) {
+        const existingNotifs = await tx.notification.findMany({
+          where: { invitationId, type: NotificationType.WORKSPACE_INVITATION },
+        });
+        for (const notif of existingNotifs) {
+          const meta =
+            typeof notif.metadata === 'object' && notif.metadata !== null
+              ? (notif.metadata as Record<string, unknown>)
+              : {};
+          await tx.notification.update({
+            where: { id: notif.id },
+            data: {
+              readAt: notif.readAt ?? now,
+              metadata: { ...meta, status: InvitationStatus.REVOKED },
+            },
+          });
+        }
+      }
+
+      return updated;
     });
   },
 
   async findInvitationByTokenHash(tokenHash: string) {
     return prisma.workspaceInvitation.findUnique({
       where: { tokenHash },
+      include: {
+        workspace: true,
+      },
+    });
+  },
+
+  async findInvitationById(invitationId: string) {
+    return prisma.workspaceInvitation.findUnique({
+      where: { id: invitationId },
       include: {
         workspace: true,
       },
@@ -310,24 +399,104 @@ export const workspacesRepository = {
       const updated = await tx.workspaceInvitation.updateMany({
         where: {
           id: params.invitationId,
+          status: InvitationStatus.PENDING,
           revokedAt: null,
           acceptedAt: null,
+          declinedAt: null,
           expiresAt: { gt: params.now },
         },
-        data: { acceptedAt: params.now },
+        data: {
+          status: InvitationStatus.ACCEPTED,
+          acceptedAt: params.now,
+          invitedUserId: params.userId,
+        },
       });
 
       if (updated.count !== 1) {
         throw new Error('INVITATION_NO_LONGER_VALID');
       }
 
-      return tx.workspaceMember.create({
+      const membership = await tx.workspaceMember.create({
         data: {
           workspaceId: params.workspaceId,
           userId: params.userId,
           role: params.role,
         },
       });
+
+      const notifs = await tx.notification.findMany({
+        where: {
+          invitationId: params.invitationId,
+          userId: params.userId,
+          type: NotificationType.WORKSPACE_INVITATION,
+        },
+      });
+
+      for (const notif of notifs) {
+        const meta =
+          typeof notif.metadata === 'object' && notif.metadata !== null
+            ? (notif.metadata as Record<string, unknown>)
+            : {};
+        await tx.notification.update({
+          where: { id: notif.id },
+          data: {
+            readAt: notif.readAt ?? params.now,
+            metadata: { ...meta, status: InvitationStatus.ACCEPTED },
+          },
+        });
+      }
+
+      return membership;
+    });
+  },
+
+  async declineInvitationTransactional(params: {
+    invitationId: string;
+    userId: string;
+    now: Date;
+  }) {
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.workspaceInvitation.updateMany({
+        where: {
+          id: params.invitationId,
+          status: InvitationStatus.PENDING,
+          revokedAt: null,
+          acceptedAt: null,
+          declinedAt: null,
+          expiresAt: { gt: params.now },
+        },
+        data: {
+          status: InvitationStatus.DECLINED,
+          declinedAt: params.now,
+          invitedUserId: params.userId,
+        },
+      });
+
+      if (updated.count !== 1) {
+        throw new Error('INVITATION_NO_LONGER_VALID');
+      }
+
+      const notifs = await tx.notification.findMany({
+        where: {
+          invitationId: params.invitationId,
+          userId: params.userId,
+          type: NotificationType.WORKSPACE_INVITATION,
+        },
+      });
+
+      for (const notif of notifs) {
+        const meta =
+          typeof notif.metadata === 'object' && notif.metadata !== null
+            ? (notif.metadata as Record<string, unknown>)
+            : {};
+        await tx.notification.update({
+          where: { id: notif.id },
+          data: {
+            readAt: notif.readAt ?? params.now,
+            metadata: { ...meta, status: InvitationStatus.DECLINED },
+          },
+        });
+      }
     });
   },
 };

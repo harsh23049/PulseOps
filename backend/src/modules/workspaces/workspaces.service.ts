@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
-import { Prisma, WorkspaceRole } from '@prisma/client';
+import { InvitationStatus, Prisma, WorkspaceRole } from '@prisma/client';
 import { env } from '../../config/env';
+import { emitNotificationToUser } from '../../sockets';
 import { AppError } from '../../utils/AppError';
 import { getPermissionsForRole } from './workspaces.rbac';
 import { workspacesRepository } from './workspaces.repository';
@@ -311,14 +312,19 @@ export const workspacesService = {
     const tokenHash = hashToken(rawToken);
     const expiresAt = new Date(now.getTime() + INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000);
 
-    const created = await workspacesRepository.createInvitation({
-      workspaceId: params.workspaceId,
-      email: normalizedEmail,
-      role: params.role,
-      tokenHash,
-      invitedById: params.actorUserId,
-      expiresAt,
-    });
+    const { invitation: created, notification } =
+      await workspacesRepository.createInvitationWithOptionalNotification({
+        workspaceId: params.workspaceId,
+        email: normalizedEmail,
+        role: params.role,
+        tokenHash,
+        invitedById: params.actorUserId,
+        expiresAt,
+      });
+
+    if (notification) {
+      emitNotificationToUser(notification.userId, notification);
+    }
 
     const invitation: WorkspaceInvitationDto = {
       id: created.id,
@@ -376,16 +382,36 @@ export const workspacesService = {
       throw new AppError('Invalid invitation token', 404, 'INVITATION_NOT_FOUND');
     }
 
+    return this.finalizeAcceptInvitation(userId, invitation);
+  },
+
+  async acceptInvitationById(userId: string, invitationId: string): Promise<WorkspaceSummary> {
+    const invitation = await workspacesRepository.findInvitationById(invitationId);
+    if (!invitation) {
+      throw new AppError('Invitation not found', 404, 'INVITATION_NOT_FOUND');
+    }
+
+    return this.finalizeAcceptInvitation(userId, invitation);
+  },
+
+  async finalizeAcceptInvitation(
+    userId: string,
+    invitation: NonNullable<Awaited<ReturnType<typeof workspacesRepository.findInvitationById>>>,
+  ): Promise<WorkspaceSummary> {
     if (invitation.workspace.archivedAt !== null) {
       throw new AppError('Workspace has been archived', 403, 'WORKSPACE_ARCHIVED');
     }
 
     const now = new Date();
-    if (invitation.revokedAt !== null) {
+    if (invitation.status === InvitationStatus.REVOKED || invitation.revokedAt !== null) {
       throw new AppError('Invitation has been revoked', 400, 'INVITATION_REVOKED');
     }
 
-    if (invitation.acceptedAt !== null) {
+    if (invitation.status === InvitationStatus.DECLINED || invitation.declinedAt !== null) {
+      throw new AppError('Invitation has been declined', 400, 'INVITATION_DECLINED');
+    }
+
+    if (invitation.status === InvitationStatus.ACCEPTED || invitation.acceptedAt !== null) {
       throw new AppError(
         'Invitation has already been accepted',
         409,
@@ -416,6 +442,10 @@ export const workspacesService = {
         403,
         'INVITATION_EMAIL_MISMATCH',
       );
+    }
+
+    if (invitation.invitedUserId !== null && invitation.invitedUserId !== user.id) {
+      throw new AppError('This invitation belongs to another user', 403, 'INVITATION_EMAIL_MISMATCH');
     }
 
     const existingMember = await workspacesRepository.findMemberByUserId(
@@ -450,6 +480,69 @@ export const workspacesService = {
       }
       if (err instanceof Error && err.message === 'INVITATION_NO_LONGER_VALID') {
         throw new AppError('Invitation is no longer valid', 409, 'INVITATION_ALREADY_ACCEPTED');
+      }
+      throw err;
+    }
+  },
+
+  async declineInvitationById(
+    userId: string,
+    invitationId: string,
+  ): Promise<{ declined: true; invitationId: string }> {
+    const invitation = await workspacesRepository.findInvitationById(invitationId);
+    if (!invitation) {
+      throw new AppError('Invitation not found', 404, 'INVITATION_NOT_FOUND');
+    }
+
+    const user = await workspacesRepository.findUserById(userId);
+    if (!user) {
+      throw new AppError('Authenticated user not found', 404, 'USER_NOT_FOUND');
+    }
+
+    if (user.email.trim().toLowerCase() !== invitation.email.trim().toLowerCase()) {
+      throw new AppError(
+        'This invitation was issued for a different email address',
+        403,
+        'INVITATION_EMAIL_MISMATCH',
+      );
+    }
+
+    if (invitation.invitedUserId !== null && invitation.invitedUserId !== user.id) {
+      throw new AppError('This invitation belongs to another user', 403, 'INVITATION_EMAIL_MISMATCH');
+    }
+
+    const now = new Date();
+    if (invitation.status === InvitationStatus.REVOKED || invitation.revokedAt !== null) {
+      throw new AppError('Invitation has been revoked', 400, 'INVITATION_REVOKED');
+    }
+    if (invitation.status === InvitationStatus.ACCEPTED || invitation.acceptedAt !== null) {
+      throw new AppError(
+        'Invitation has already been accepted',
+        409,
+        'INVITATION_ALREADY_ACCEPTED',
+      );
+    }
+    if (invitation.status === InvitationStatus.DECLINED || invitation.declinedAt !== null) {
+      throw new AppError(
+        'Invitation has already been declined',
+        409,
+        'INVITATION_ALREADY_DECLINED',
+      );
+    }
+    if (invitation.expiresAt <= now) {
+      throw new AppError('Invitation has expired', 400, 'INVITATION_EXPIRED');
+    }
+
+    try {
+      await workspacesRepository.declineInvitationTransactional({
+        invitationId: invitation.id,
+        userId: user.id,
+        now,
+      });
+      return { declined: true, invitationId: invitation.id };
+    } catch (err) {
+      if (err instanceof Error && err.message === 'INVITATION_NO_LONGER_VALID') {
+        throw new AppError('Invitation is no longer valid', 409, 'INVITATION_ALREADY_CONSUMED');
       }
       throw err;
     }
