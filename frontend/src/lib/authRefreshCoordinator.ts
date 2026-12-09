@@ -6,6 +6,7 @@ type AuthChannelMessage =
   | { type: 'LOGOUT' };
 
 type AuthChannelListener = (message: AuthChannelMessage) => void;
+type TokenChangeListener = (token: string | null) => void;
 
 export type RefreshResult =
   | { status: 'success'; accessToken: string }
@@ -19,6 +20,17 @@ let inMemoryAccessToken: string | null = null;
 let inFlightRefresh: Promise<RefreshResult> | null = null;
 let lastRefresh: { token: string; completedAt: number } | null = null;
 const listeners = new Set<AuthChannelListener>();
+const tokenListeners = new Set<TokenChangeListener>();
+
+function updateInMemoryAccessToken(nextToken: string | null): void {
+  if (inMemoryAccessToken === nextToken) {
+    return;
+  }
+  inMemoryAccessToken = nextToken;
+  for (const listener of tokenListeners) {
+    listener(nextToken);
+  }
+}
 
 function isValidAuthChannelMessage(data: unknown): data is AuthChannelMessage {
   if (typeof data !== 'object' || data === null) return false;
@@ -50,11 +62,11 @@ if (channel) {
 
     const msg = event.data;
     if (msg.type === 'REFRESH_SUCCESS') {
-      inMemoryAccessToken = msg.accessToken;
       lastRefresh = { token: msg.accessToken, completedAt: msg.completedAt };
+      updateInMemoryAccessToken(msg.accessToken);
     } else if (msg.type === 'REFRESH_FAILED' || msg.type === 'LOGOUT') {
-      inMemoryAccessToken = null;
       lastRefresh = null;
+      updateInMemoryAccessToken(null);
     }
 
     for (const listener of listeners) {
@@ -70,18 +82,28 @@ export function subscribeAuthChannel(listener: AuthChannelListener): () => void 
   };
 }
 
+export function subscribeAccessTokenChange(listener: TokenChangeListener): () => void {
+  tokenListeners.add(listener);
+  return () => {
+    tokenListeners.delete(listener);
+  };
+}
+
 export function getAccessToken(): string | null {
   return inMemoryAccessToken;
 }
 
 export function setAccessToken(token: string | null, broadcastLogout = true): void {
-  inMemoryAccessToken = token;
   if (token === null) {
     lastRefresh = null;
+    updateInMemoryAccessToken(null);
     if (broadcastLogout) {
       channel?.postMessage({ type: 'LOGOUT' } satisfies AuthChannelMessage);
     }
+    return;
   }
+
+  updateInMemoryAccessToken(token);
 }
 
 async function runWithCrossTabLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -108,15 +130,15 @@ export async function coordinateTokenRefresh(
 
   inFlightRefresh = runWithCrossTabLock(async (): Promise<RefreshResult> => {
     if (lastRefresh && lastRefresh.completedAt >= requestStartedAt) {
-      inMemoryAccessToken = lastRefresh.token;
+      updateInMemoryAccessToken(lastRefresh.token);
       return { status: 'success', accessToken: lastRefresh.token };
     }
 
     try {
       const nextToken = await refreshFn();
       const completedAt = Date.now();
-      inMemoryAccessToken = nextToken;
       lastRefresh = { token: nextToken, completedAt };
+      updateInMemoryAccessToken(nextToken);
       channel?.postMessage({
         type: 'REFRESH_SUCCESS',
         accessToken: nextToken,
@@ -127,8 +149,8 @@ export async function coordinateTokenRefresh(
       return { status: 'success', accessToken: nextToken };
     } catch (err) {
       if (isTerminalAuthError(err)) {
-        inMemoryAccessToken = null;
         lastRefresh = null;
+        updateInMemoryAccessToken(null);
         channel?.postMessage({
           type: 'REFRESH_FAILED',
           completedAt: Date.now(),

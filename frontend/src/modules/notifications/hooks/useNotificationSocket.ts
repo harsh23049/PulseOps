@@ -1,7 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { getAccessToken } from '../../../lib/authRefreshCoordinator';
+import {
+  getAccessToken,
+  subscribeAccessTokenChange,
+} from '../../../lib/authRefreshCoordinator';
 import { useAuth } from '../../auth/context/AuthContext';
 
 function resolveSocketOrigin(): string {
@@ -21,13 +24,13 @@ export function useNotificationSocket(): void {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    const token = getAccessToken();
-    if (!isAuthenticated || !user || !token) {
+    let currentToken = getAccessToken();
+    if (!isAuthenticated || !user || !currentToken) {
       return;
     }
 
     const socket: Socket = io(resolveSocketOrigin(), {
-      auth: { token },
+      auth: { token: currentToken },
       withCredentials: true,
       transports: ['websocket', 'polling'],
     });
@@ -37,12 +40,42 @@ export function useNotificationSocket(): void {
       void queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] });
     };
 
+    const handleConnectError = () => {
+      const latestToken = getAccessToken();
+      if (latestToken && latestToken !== currentToken) {
+        currentToken = latestToken;
+        socket.auth = { token: latestToken };
+      }
+    };
+
+    const unsubscribeTokenChange = subscribeAccessTokenChange((nextToken) => {
+      if (!nextToken) {
+        currentToken = null;
+        socket.disconnect();
+        return;
+      }
+
+      if (nextToken === currentToken) {
+        return;
+      }
+
+      currentToken = nextToken;
+      socket.auth = { token: nextToken };
+
+      if (!socket.connected) {
+        socket.connect();
+      }
+    });
+
     socket.on('connect', syncNotifications);
     socket.on('notification:created', syncNotifications);
+    socket.on('connect_error', handleConnectError);
 
     return () => {
+      unsubscribeTokenChange();
       socket.off('connect', syncNotifications);
       socket.off('notification:created', syncNotifications);
+      socket.off('connect_error', handleConnectError);
       socket.disconnect();
     };
   }, [isAuthenticated, user, queryClient]);
