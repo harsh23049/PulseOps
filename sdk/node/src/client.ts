@@ -132,9 +132,14 @@ export class PulseOps {
               ? res.statusCode
               : 500;
 
-          const attachedError = (res as AnnotatedResponse)[PULSEOPS_ERROR_KEY] ?? res.locals?.pulseopsError;
+          const attachedError =
+            (res as AnnotatedResponse)[PULSEOPS_ERROR_KEY] ?? res.locals?.pulseopsError;
           const errorMeta = timedOut
-            ? { name: 'RequestLifecycleTimeout', code: 'REQUEST_TIMEOUT', message: 'Request did not finish within bounded lifecycle timeout' }
+            ? {
+                name: 'RequestLifecycleTimeout',
+                code: 'REQUEST_TIMEOUT',
+                message: 'Request did not finish within bounded lifecycle timeout',
+              }
             : sanitizeError(attachedError);
 
           const event: TelemetryEvent = {

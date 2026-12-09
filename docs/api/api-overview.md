@@ -46,12 +46,12 @@ Defined in `backend/src/utils/apiResponse.ts` and `backend/src/middleware/errorH
 
 ## 4. Planned Endpoint Groups (By Milestone)
 
-| Milestone           | Route Prefix                                                                     | Purpose                                                        |
-| ------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Auth & Tenancy      | `/api/v1/auth`, `/api/v1/workspaces`, `/api/v1/projects`                         | Registration, login, workspace & project CRUD                  |
-| API Keys            | `/api/v1/projects/:projectId/api-keys`                                           | Generate, list, rotate, and revoke project keys                |
-| Telemetry           | `/api/v1/events`                                                                 | Batch/single telemetry ingestion from `pulseops-sdk`           |
-| Monitoring          | `/api/v1/projects/:projectId/metrics`                                            | Aggregated counts, error rates, avg/p95 latency, recent errors |
-| Health Checks       | `/api/v1/projects/:projectId/health-checks`                                      | Configure external uptime targets and view results             |
-| Alerts & Incidents  | `/api/v1/projects/:projectId/alerts`, `/api/v1/incidents`                        | Threshold rules, incident lifecycle, comments, timeline        |
-| Knowledge Base & AI | `/api/v1/workspaces/:workspaceId/documents`, `/api/v1/incidents/:id/investigate` | Runbook uploads (RAG) and Gemini incident investigation        |
+| Milestone           | Route Prefix                                                                     | Purpose                                                     |
+| ------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Auth & Tenancy      | `/api/v1/auth`, `/api/v1/workspaces`, `/api/v1/projects`                         | Registration, login, workspace & project CRUD               |
+| API Keys            | `/api/v1/projects/:projectId/api-keys`                                           | Generate, list, rotate, and revoke project keys             |
+| Telemetry           | `/api/v1/telemetry/ingest`                                                       | Batch telemetry ingestion from `pulseops-node`              |
+| Monitoring          | `/api/v1/workspaces/:workspaceId/projects/:projectId/monitoring/*`               | Aggregated counts, error rates, p50/p95/p99 latency, errors |
+| Health Checks       | `/api/v1/projects/:projectId/health-checks`                                      | Configure external uptime targets and view results          |
+| Alerts & Incidents  | `/api/v1/projects/:projectId/alerts`, `/api/v1/incidents`                        | Threshold rules, incident lifecycle, comments, timeline     |
+| Knowledge Base & AI | `/api/v1/workspaces/:workspaceId/documents`, `/api/v1/incidents/:id/investigate` | Runbook uploads (RAG) and Gemini incident investigation     |

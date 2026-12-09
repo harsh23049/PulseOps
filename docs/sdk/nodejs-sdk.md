@@ -1,0 +1,82 @@
+# PulseOps Node.js SDK (`pulseops-node`)
+
+Official non-blocking Express.js telemetry SDK for PulseOps.
+
+## Installation
+
+```bash
+npm install pulseops-node
+```
+
+## Minimal Express Integration
+
+```javascript
+const express = require('express');
+const { PulseOps } = require('pulseops-node');
+
+const app = express();
+
+const pulseops = new PulseOps({
+  apiKey: process.env.PULSEOPS_API_KEY,
+  endpoint: process.env.PULSEOPS_ENDPOINT || 'http://localhost:4000',
+  serviceName: 'payment-service',
+  environment: process.env.NODE_ENV === 'production' ? 'PRODUCTION' : 'DEVELOPMENT',
+  excludeRoutes: ['/health'],
+});
+
+app.use(pulseops.middleware());
+
+app.get('/api/payments/:id', (req, res) => {
+  res.json({ id: req.params.id });
+});
+
+// Optional: attach sanitized error metadata on unhandled Express errors
+app.use(pulseops.errorMiddleware());
+
+const server = app.listen(5000);
+
+process.on('SIGTERM', async () => {
+  await pulseops.close();
+  server.close(() => process.exit(0));
+});
+```
+
+## Configuration Options
+
+| Option                      | Default                 | Description                                                                                                                        |
+| --------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`                    | required                | Environment-scoped `po_live_...` project API key.                                                                                  |
+| `endpoint`                  | `http://localhost:4000` | PulseOps backend base URL or full `/api/v1/telemetry/ingest` URL.                                                                  |
+| `serviceName`               | `undefined`             | Optional logical service name (max 100 chars).                                                                                     |
+| `environment`               | `undefined`             | Optional `DEVELOPMENT \| STAGING \| PRODUCTION` label (informational; backend derives authoritative environment from the API key). |
+| `batchSize`                 | `25`                    | Max events per batch (`1..100`).                                                                                                   |
+| `flushIntervalMs`           | `5000`                  | Background flush interval in milliseconds.                                                                                         |
+| `maxBufferSize`             | `1000`                  | Bounded in-memory queue capacity; oldest events are dropped when full.                                                             |
+| `requestTimeoutMs`          | `5000`                  | HTTP timeout per ingestion request.                                                                                                |
+| `maxRetries`                | `3`                     | Retry count with exponential backoff + jitter for transient failures (`429`, `5xx`, network errors).                               |
+| `requestLifecycleTimeoutMs` | `60000`                 | Bounded timeout to record hanging requests that never emit `finish`/`close`.                                                       |
+| `excludeRoutes`             | `[]`                    | Array of route prefixes (`string`) or `RegExp` patterns to skip.                                                                   |
+| `enabled`                   | `true`                  | Set `false` to disable telemetry capture. Automatically disabled if `apiKey` is empty.                                             |
+| `onError`                   | `undefined`             | Optional non-throwing callback for transport diagnostics.                                                                          |
+
+## Captured vs. Excluded Data
+
+**Captured:**
+
+- HTTP method, normalized route pattern (e.g. `/api/users/:id`), HTTP status code, duration in ms, ISO-8601 timestamp, `eventId`, `schemaVersion`, optional `service`, and sanitized error metadata (`name`, `code`, redacted `message`).
+
+**Never captured by default:**
+
+- Query strings or URL fragments
+- Request or response bodies
+- `Authorization` headers, cookies, API keys, passwords, payment details
+- Raw stack traces
+
+Use `pulseops.ignoreRequest(req)` inside a route handler to opt out of recording a specific request.
+
+## Troubleshooting & Known Limitations
+
+- **Telemetry not appearing on dashboard:** Verify `PULSEOPS_API_KEY` matches the active environment selected in PulseOps, `endpoint` is reachable from the customer app, and the route is not in `excludeRoutes`.
+- **In-memory buffering:** Buffered events that have not yet flushed are lost if the Node.js process is terminated abruptly (`SIGKILL`). Always call `await pulseops.close()` on `SIGTERM`/`SIGINT`.
+- **Rate limiting:** Backend ingestion rate limiting is currently in-memory per backend instance (`TELEMETRY_INGEST_RATE_LIMIT`, default `120` req/min per IP).
+- **Data retention:** Automatic TTL cleanup / partitioning of `telemetry_events` is not yet scheduled in this MVP.

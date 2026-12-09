@@ -35,7 +35,11 @@ export function normalizeRoute(req: Request): string {
   const matchedRoute = req.route as { path?: unknown } | undefined;
   if (matchedRoute && typeof matchedRoute.path === 'string') {
     candidate = `${req.baseUrl || ''}${matchedRoute.path}`;
-  } else if (matchedRoute && Array.isArray(matchedRoute.path) && typeof matchedRoute.path[0] === 'string') {
+  } else if (
+    matchedRoute &&
+    Array.isArray(matchedRoute.path) &&
+    typeof matchedRoute.path[0] === 'string'
+  ) {
     candidate = `${req.baseUrl || ''}${matchedRoute.path[0]}`;
   } else {
     const raw = req.path || req.originalUrl || req.url || '/';
@@ -45,7 +49,9 @@ export function normalizeRoute(req: Request): string {
       .replace(NUMERIC_SEGMENT_RE, '/:id');
   }
 
-  let normalized = stripQueryAndHash(candidate).replace(/\/{2,}/g, '/').trim();
+  let normalized = stripQueryAndHash(candidate)
+    .replace(/\/{2,}/g, '/')
+    .trim();
   if (!normalized.startsWith('/')) {
     normalized = `/${normalized}`;
   }

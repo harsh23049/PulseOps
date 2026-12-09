@@ -8,7 +8,7 @@ AI-Powered API Monitoring & Incident Management Platform.
 pulseops/
 ├── frontend/           # React + TypeScript + Vite + Tailwind CSS
 ├── backend/            # Node.js + Express + Prisma + Socket.IO (Modular Monolith)
-├── sdk/node/           # Independent TypeScript Node.js/Express SDK (pulseops-sdk)
+├── sdk/node/           # Independent TypeScript Node.js/Express SDK (pulseops-node)
 ├── ai-service/         # Python + FastAPI AI Investigation & RAG Service
 ├── demo-customer-app/  # External sample Express app for end-to-end testing
 ├── infrastructure/     # Docker Compose for local PostgreSQL

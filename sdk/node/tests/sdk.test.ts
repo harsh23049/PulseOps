@@ -75,9 +75,12 @@ describe('pulseops-node SDK', () => {
       res.json({ ok: true });
     });
     app.post('/api/orders', (_req, res) => {
-      throw Object.assign(new Error('Failed with Bearer secret_jwt_token and password=supersecret'), {
-        code: 'ECONNREFUSED',
-      });
+      throw Object.assign(
+        new Error('Failed with Bearer secret_jwt_token and password=supersecret'),
+        {
+          code: 'ECONNREFUSED',
+        },
+      );
     });
     app.use(sdk.errorMiddleware());
     app.use(
