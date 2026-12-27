@@ -74,7 +74,7 @@ describe('pulseops-node SDK', () => {
       sdk.ignoreRequest(req);
       res.json({ ok: true });
     });
-    app.post('/api/orders', (_req, res) => {
+    app.post('/api/orders', () => {
       throw Object.assign(
         new Error('Failed with Bearer secret_jwt_token and password=supersecret'),
         {

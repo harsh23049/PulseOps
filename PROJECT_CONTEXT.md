@@ -1,0 +1,99 @@
+# PROJECT_CONTEXT.md
+
+Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
+
+## Delivery Phase 0 verification — 2026-12-27
+
+The React dashboard queries an Express modular monolith backed by Prisma and PostgreSQL. Socket.IO pushes notifications. Monitoring uses HTTP queries with manual refresh. The standalone Express SDK posts batches directly to the backend. FastAPI currently serves only health checks.
+
+- Node 26.3.0, npm 11.16.0, Python 3.14.6 and Docker CLI 29.9.3. npm dependency listing and pip check passed.
+- PostgreSQL 16 healthy. Verified current_database() for pulseops and pulseops_test independently. Both migration histories current. All workflow writes used pulseops_test.
+- Builds and typechecks passed for all four npm workspaces. ESLint clean. Vitest passed 49 backend and 3 SDK tests. Chrome Playwright passed 14 tests including monitoring and invitation notifications. Zero failures.
+- Registered and logged in, checked owner membership, created a project with three environments and issued a development key. Real demo SDK requests persisted one normalized 200 and one 500. Health was excluded. Replaying one event inserted zero rows. Overview returned two requests and 50% errors. Smoke key revoked.
+- Express development and test health checks reported connected. FastAPI health passed. Configured Google login returned a 302 to accounts.google.com with S256 and a state cookie. Automated provider tests do not establish live consent or token exchange. Interactive Google login remains unverified.
+- Next is delivery Phase 1 Core Hardening, followed by alerts and incidents, uptime checks, runbooks, AI investigation and deployment. Review SDK fallback path privacy, aborted requests and exhausted retries, socket expiry, future timestamps, stale revealed keys after environment changes and database readiness reporting. Google linking lacks a frontend flow. Retention, deployment automation and production scaling remain open.
+
+## 1. Original Project Vision & Objectives
+
+PulseOps is a developer-focused, multi-tenant SaaS platform combining **API monitoring**, **incident management**, and an **AI investigation assistant**:
+
+1. Developers register/sign in, create workspaces and projects, and generate environment-scoped API keys (`DEVELOPMENT`, `STAGING`, `PRODUCTION`).
+2. Customer Node.js/Express applications install `pulseops-node` and stream sanitized HTTP telemetry asynchronously without blocking or crashing the host app.
+3. PulseOps ingests, deduplicates, and aggregates telemetry into real metrics (request volume, 5xx error rate, avg/p50/p95/p99 latency, endpoint performance, recent errors).
+4. Future phases add uptime health checks, threshold-based alert rules, incident lifecycle management with real-time updates, and a Python/FastAPI Gemini + Qdrant RAG assistant to investigate incidents using telemetry and uploaded runbooks.
+
+## 2. Current Implementation Status
+
+### Implemented
+
+- **Monorepo & Infrastructure:** Root npm workspaces, ESLint/Prettier, Docker Compose PostgreSQL 16 (`pulseops` dev DB + `pulseops_test` test DB), and `ai-service` FastAPI `/health` scaffold.
+- **Authentication & Sessions (`backend/src/modules/auth/`, `frontend/src/modules/auth/`):**
+  - Email/password register/login (`bcryptjs`), `HS256` short-lived JWT access tokens (with `sid` bound to `sessionFamilyId`), opaque SHA-256-hashed refresh tokens in `HttpOnly` cookies, atomic refresh-token rotation, `rotatedAt`-based reuse detection revoking only the affected `sessionFamilyId`, `logout` and `logout-all`, CSRF `Origin`/`Referer` validation, and `express-rate-limit` on auth endpoints.
+  - Google OAuth 2.0 Authorization Code Flow with PKCE (`S256`), `HttpOnly` state cookie, `google-auth-library` ID token verification, and safe account-linking policy (existing OAuth -> login; new verified Google email -> create user; existing email without OAuth link -> require authenticated linking flow).
+  - Frontend in-memory access token storage, Axios 401 refresh interceptor, Web Locks + `BroadcastChannel` cross-tab refresh/logout coordination (`frontend/src/lib/authRefreshCoordinator.ts`).
+- **Workspace RBAC, Invitations & Notifications (`backend/src/modules/workspaces/`, `notifications/`):**
+  - Roles `OWNER`, `ADMIN`, `MEMBER` with centralized `workspaces.rbac.ts` permission matrix and `authorizeWorkspace` middleware.
+  - Atomic workspace creation, slug normalization, sole-owner protection, transactional ownership transfer, workspace archiving.
+  - Email-based invitations with SHA-256 token hashes, pending invitation association on verified signup/login, persistent `Notification` records, accept/decline transactions, and Socket.IO real-time `notification:created` delivery.
+  - Socket.IO server (`backend/src/sockets/index.ts`) authenticates via JWT, assigns server-controlled `user:${userId}` and `session:${sessionFamilyId}` rooms, and disconnects revoked sockets on `logout`, `logout-all`, and refresh-token reuse detection. Frontend `useNotificationSocket.ts` subscribes to `subscribeAccessTokenChange` to rotate `socket.auth.token`.
+- **Projects, Environments & API Keys (`backend/src/modules/projects/`, `api-keys/`):**
+  - Auto-creates `DEVELOPMENT`, `STAGING`, `PRODUCTION` environments per project; supports `po_live_...` API keys (SHA-256 hashed, shown once at creation, rotatable, revocable, optional expiry).
+- **Node.js SDK (`sdk/node/` -> `pulseops-node`):**
+  - `PulseOps` class (`middleware()`, `errorMiddleware()`, `ignoreRequest()`, `flush()`, `close()`, `getStats()`), route normalization, secret redaction, route exclusions, bounded in-memory buffer, and bounded retry with exponential backoff + jitter.
+- **Telemetry Ingestion & Monitoring (`backend/src/modules/telemetry/`, `monitoring/`, `frontend/src/modules/monitoring/`):**
+  - `POST /api/v1/telemetry/ingest` (API-key auth via `authenticateApiKey`, `256kb` limit, rate limiter, Zod validation, `skipDuplicates: true` bulk insert).
+  - `GET .../monitoring/overview`, `.../endpoints`, `.../errors` using PostgreSQL `AVG` and `PERCENTILE_CONT` over raw observations.
+  - `ProjectMonitoringSection.tsx` embedded in `ProjectDetailPage.tsx` with Recharts volume chart, KPI cards, endpoint table, recent errors, environment/time-range filters, and loading/empty/error+retry states.
+- **Demo Customer App (`demo-customer-app/`):**
+  - Express app wired with `pulseops-node`, `/health` (excluded), `/api/users`, `/api/users/:id`, `/api/orders`, `/api/slow`, `/api/error` (500).
+
+### Scaffolded / Planned (Not Yet Implemented)
+
+- **Backend empty module folders:** `alerts/`, `health-checks/`, `incidents/`, `knowledge-base/`, `ai-investigation/`, `users/` (only `.gitkeep` or unimplemented), plus `infrastructure/redis/`, `email/`, `storage/`, `jobs/`.
+- **Frontend empty module folders:** `alerts/`, `incidents/`, `knowledge-base/`, `ai-investigation/`.
+- **AI Service (`ai-service/app/`):** Only `main.py` (`/health`) and `config.py` are implemented; `agents/`, `rag/`, `tools/`, `guardrails/`, `services/` are `.gitkeep` placeholders.
+
+## 3. Key Architectural Decisions & Reasoning
+
+1. **Environment-level API keys (`ProjectEnvironment -> ProjectApiKey`):** Telemetry and keys belong to a specific environment (`DEVELOPMENT` / `STAGING` / `PRODUCTION`) rather than a single enum on `Project`, preventing staging/dev traffic from polluting production metrics.
+2. **Soft-archiving (`archivedAt`) on `Workspace` and `Project`:** Preserves historical telemetry and future incident records instead of cascading deletes, while `verifyProjectApiKey` and `authorizeWorkspace` block archived tenants.
+3. **All-or-nothing batch validation + `skipDuplicates`:** Invalid batches return `400` so malformed telemetry never silently succeeds; duplicate `eventId`s within an environment are safely ignored via `@@unique([environmentId, eventId])`.
+4. **Error classification policy:** HTTP `500..599` status codes are classified as server errors (`failedRequests`).
+5. **SQL percentile aggregation:** Latency averages and `p50`/`p95`/`p99` are computed directly in PostgreSQL (`AVG`, `PERCENTILE_CONT`) from raw `telemetry_events` rows rather than averaging pre-aggregated averages.
+
+## 4. Database Design (`backend/prisma/schema.prisma`)
+
+Applied migrations (6 total, synced on `pulseops` and `pulseops_test`):
+
+1. `20261207085557_init_core_tenant_and_environment_api_keys`: `User`, `Workspace`, `WorkspaceMember`, `Project`, `ProjectEnvironment`, `ProjectApiKey`.
+2. `20261207110106_add_auth_oauth_and_sessions`: `OAuthAccount`, `UserSession`, nullable `User.passwordHash`.
+3. `20261207135857_add_user_session_rotated_at`: `UserSession.rotatedAt` + safe backfill.
+4. `20261208162627_add_workspace_invitations`: `WorkspaceInvitation`.
+5. `20261209145255_add_notifications_and_invitation_status`: `Notification`, `InvitationStatus`, `NotificationType`.
+6. `20261209175900_add_telemetry_events`: `TelemetryEvent` with `@@unique([environmentId, eventId])` and 5 query indexes.
+
+## 5. Important Files & Responsibilities
+
+- `backend/src/app.ts` & `backend/src/server.ts`: Express app factory, HTTP + Socket.IO initialization.
+- `backend/src/config/env.ts`: Zod-validated environment configuration.
+- `backend/src/middleware/`: `authenticate.ts` (JWT), `authenticateApiKey.ts` (`po_live_` keys), `authorizeWorkspace.ts` (RBAC), `csrfOrigin.ts`, `rateLimiters.ts`, `errorHandler.ts`.
+- `backend/src/sockets/index.ts`: Socket.IO auth, `user:` / `session:` rooms, `emitNotificationToUser`, `disconnectSessionSockets`, `disconnectUserSockets`.
+- `frontend/src/lib/axios.ts` & `authRefreshCoordinator.ts`: In-memory JWT, 401 refresh queue, Web Locks + `BroadcastChannel`, `subscribeAccessTokenChange`.
+- `docs/api/telemetry-contract.md` & `docs/sdk/nodejs-sdk.md`: Shared v1 telemetry schema and SDK guide.
+
+## 6. Previous Problems Solved & Known Technical Debt
+
+- **Resolved:** Isolated Vitest DB (`pulseops_test` guard), `rotatedAt` vs `lastUsedAt` ambiguity, cross-tab refresh race in `auth.spec.ts`, Socket.IO token rotation on silent refresh, and TanStack Query retry delay masking `Retry` button in E2E tests (`retry: false` on `overviewQuery`).
+- **Known Limitations / Technical Debt:**
+  - Phase 0 removed unused handler arguments in the SDK error fixture. ESLint then reported zero warnings.
+  - Rate limiters (`express-rate-limit`) use in-memory stores (single-instance only; Redis store deferred).
+  - SDK telemetry buffer is in-memory (lost on `SIGKILL` unless `pulseops.close()` runs on shutdown).
+  - No TTL pruning or partitioning job exists yet for `telemetry_events`.
+  - No automated email delivery provider is wired for workspace invitations (in-app notifications handle existing and newly verified users).
+  - Frontend bundle chunk (`index-*.js` ~973 kB due to Recharts) triggers Vite's >500 kB chunk warning; code-splitting is deferred.
+
+## 7. Unresolved Questions
+
+- Retention window policy for `telemetry_events` (e.g. 30 vs 90 days) before implementing background pruning.
+- Whether alert evaluation will run via a periodic polling worker or inline/Redis queue when Redis/BullMQ is introduced.
+- Choice of email provider (e.g., Resend / SMTP / SES) for external invitation and alert emails.
