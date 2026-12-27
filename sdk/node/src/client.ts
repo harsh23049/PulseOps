@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import crypto from 'node:crypto';
 import type { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from 'express';
 import { BoundedEventBuffer } from './buffer';
@@ -54,17 +55,38 @@ export class PulseOps {
   private flushingPromise: Promise<void> | null = null;
   private closed = false;
   private sentCount = 0;
+  private readonly shutdown = new AbortController();
+  private readonly shutdownTimeoutMs: number;
+  private readonly maxRetryDelayMs: number;
+  private closing?: Promise<void>;
+  private retry?: TelemetryEvent[];
+  private resumeAt = 0;
+  private active = 0;
+  private retried = 0;
+  private aborted = 0;
+  private timedOut = 0;
   private failedCount = 0;
 
   constructor(config: PulseOpsConfig) {
+    this.shutdownTimeoutMs = Math.min(60000, Math.max(1, config.shutdownTimeoutMs || 5000));
+    this.maxRetryDelayMs = Math.min(60000, Math.max(1, config.maxRetryDelayMs || 5000));
     this.apiKey = (config.apiKey || '').trim();
     this.ingestUrl = resolveIngestUrl(config.endpoint || DEFAULT_ENDPOINT);
     this.serviceName = config.serviceName?.trim().slice(0, 100) || undefined;
     this.environment = normalizeEnvironment(config.environment);
-    this.batchSize = Math.max(1, Math.min(config.batchSize ?? DEFAULT_BATCH_SIZE, MAX_BATCH_SIZE));
+    this.batchSize = Math.max(
+      1,
+      Math.min(Math.floor(config.batchSize || DEFAULT_BATCH_SIZE), MAX_BATCH_SIZE),
+    );
     this.flushIntervalMs = Math.max(100, config.flushIntervalMs ?? DEFAULT_FLUSH_INTERVAL_MS);
-    this.requestTimeoutMs = Math.max(100, config.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
-    this.maxRetries = Math.max(0, Math.min(config.maxRetries ?? DEFAULT_MAX_RETRIES, 5));
+    this.requestTimeoutMs = Math.max(
+      100,
+      Math.min(2147483647, Math.floor(config.requestTimeoutMs || DEFAULT_REQUEST_TIMEOUT_MS)),
+    );
+    const retries = config.maxRetries ?? DEFAULT_MAX_RETRIES;
+    this.maxRetries = Number.isFinite(retries)
+      ? Math.max(0, Math.min(Math.floor(retries), 5))
+      : DEFAULT_MAX_RETRIES;
     this.requestLifecycleTimeoutMs = Math.max(
       100,
       config.requestLifecycleTimeoutMs ?? DEFAULT_REQUEST_LIFECYCLE_TIMEOUT_MS,
@@ -113,6 +135,7 @@ export class PulseOps {
 
         res.off('finish', onFinish);
         res.off('close', onClose);
+        req.off('aborted', onAbort);
 
         if ((req as AnnotatedRequest)[PULSEOPS_SKIP_KEY] || res.locals?.pulseopsSkip === true) {
           return;
@@ -120,28 +143,27 @@ export class PulseOps {
 
         try {
           const route = normalizeRoute(req);
-          if (isRouteExcluded(route, this.excludeRoutes)) {
+          if (
+            isRouteExcluded(route, this.excludeRoutes) ||
+            (this.excludeRoutes.length &&
+              isRouteExcluded(req.originalUrl.split('?')[0], this.excludeRoutes))
+          ) {
             return;
           }
 
-          const durationNs = process.hrtime.bigint() - startedAtNs;
-          const durationMs = Math.max(0, Number(durationNs) / 1_000_000);
-          const statusCode = timedOut
-            ? 504
-            : res.statusCode >= 100 && res.statusCode <= 599
-              ? res.statusCode
-              : 500;
-
-          const attachedError =
-            (res as AnnotatedResponse)[PULSEOPS_ERROR_KEY] ?? res.locals?.pulseopsError;
-          const errorMeta = timedOut
-            ? {
-                name: 'RequestLifecycleTimeout',
-                code: 'REQUEST_TIMEOUT',
-                message: 'Request did not finish within bounded lifecycle timeout',
-              }
-            : sanitizeError(attachedError);
-
+          if (timedOut) {
+            this.timedOut++;
+            return;
+          }
+          if (req.aborted || !res.writableFinished) {
+            this.aborted++;
+            return;
+          }
+          const durationMs = Number(process.hrtime.bigint() - startedAtNs) / 1_000_000;
+          const statusCode = res.statusCode;
+          const errorMeta = sanitizeError(
+            (res as AnnotatedResponse)[PULSEOPS_ERROR_KEY] ?? res.locals?.pulseopsError,
+          );
           const event: TelemetryEvent = {
             eventId: crypto.randomUUID(),
             schemaVersion: 1,
@@ -164,6 +186,8 @@ export class PulseOps {
       const onFinish = () => recordOnce(false);
       const onClose = () => recordOnce(false);
 
+      const onAbort = () => recordOnce(false);
+      req.on('aborted', onAbort);
       res.on('finish', onFinish);
       res.on('close', onClose);
 
@@ -183,75 +207,102 @@ export class PulseOps {
 
   getStats(): PulseOpsStats {
     return {
-      buffered: this.buffer.size(),
-      dropped: this.buffer.getDroppedCount(),
+      buffered: this.buffer.size() + (this.retry?.length ?? 0),
+      retried: this.retried,
+      aborted: this.aborted,
+      timedOut: this.timedOut,
+      dropped: this.buffer.getDroppedCount() + this.failedCount,
       sent: this.sentCount,
       failed: this.failedCount,
     };
   }
 
-  async flush(): Promise<void> {
-    if (!this.enabled) {
-      this.buffer.clear();
-      return;
-    }
-
-    if (this.flushingPromise) {
-      await this.flushingPromise;
-      if (this.buffer.size() === 0) {
-        return;
-      }
-    }
-
-    const runFlush = async (): Promise<void> => {
-      while (this.buffer.size() > 0) {
-        const batch = this.buffer.drain(this.batchSize);
-        if (batch.length === 0) {
-          break;
-        }
-
-        const result = await sendBatchWithRetry({
-          endpointUrl: this.ingestUrl,
-          apiKey: this.apiKey,
-          events: batch,
-          requestTimeoutMs: this.requestTimeoutMs,
-          maxRetries: this.maxRetries,
-          fetchImpl: this.fetchImpl,
+  flush(): Promise<void> {
+    if (!this.flushingPromise) {
+      this.flushingPromise = Promise.resolve()
+        .then(() => this.drain())
+        .catch((err) => {
+          if (!this.shutdown.signal.aborted) this.reportError(err);
+        })
+        .finally(() => {
+          this.flushingPromise = null;
         });
-
-        if (result.ok) {
-          this.sentCount += batch.length;
-        } else {
-          this.failedCount += batch.length;
-          if (result.error) {
-            this.reportError(result.error);
-          }
-          break;
-        }
-      }
-    };
-
-    this.flushingPromise = runFlush().finally(() => {
-      this.flushingPromise = null;
-    });
-
-    await this.flushingPromise;
+    }
+    return this.flushingPromise;
   }
 
-  async close(): Promise<void> {
+  private async drain() {
+    const signal = this.shutdown.signal;
+    while (!signal.aborted && (this.retry || this.buffer.size())) {
+      const retry = this.retry;
+      if (this.resumeAt > Date.now()) {
+        await sleep(this.resumeAt - Date.now(), undefined, { signal });
+      }
+      if (signal.aborted) return;
+      const events = retry ?? this.buffer.drain(this.batchSize);
+      this.retry = undefined;
+      if (retry) this.retried += events.length;
+      this.active = events.length;
+      const result = await sendBatchWithRetry({
+        endpointUrl: this.ingestUrl,
+        apiKey: this.apiKey,
+        events,
+        signal,
+        requestTimeoutMs: this.requestTimeoutMs,
+        maxRetries: this.maxRetries,
+        maxRetryDelayMs: this.maxRetryDelayMs,
+        fetchImpl: this.fetchImpl,
+        onRetry: () => {
+          this.retried += events.length;
+        },
+      });
+      if (signal.aborted) return;
+      this.active = 0;
+      if (result.ok) {
+        this.sentCount += events.length;
+        continue;
+      }
+      this.reportError(result.error);
+      this.resumeAt = Date.now() + result.delay;
+      // One reserved batch outside the queue, replayed once on the next flush.
+      if (!retry && !this.closed && result.retryable) {
+        this.retry = events;
+        return;
+      }
+      this.failedCount += events.length;
+    }
+  }
+
+  close(): Promise<void> {
+    if (!this.closing) this.closing = this.finish();
+    return this.closing;
+  }
+
+  private async finish() {
     this.closed = true;
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
-    try {
-      await this.flush();
-    } catch (err) {
-      this.reportError(err);
-    }
+    if (this.timer) clearInterval(this.timer);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<void>((resolve) => {
+      timeout = setTimeout(() => {
+        this.shutdown.abort();
+        resolve();
+      }, this.shutdownTimeoutMs);
+    });
+    do {
+      await Promise.race([this.flush(), deadline]);
+    } while (!this.shutdown.signal.aborted && this.getStats().buffered);
+    clearTimeout(timeout);
+    this.failedCount += this.active + this.getStats().buffered;
+    this.active = 0;
+    this.retry = undefined;
+    this.buffer.clear();
   }
 
   private enqueue(event: TelemetryEvent): void {
+    if (this.closed) {
+      this.failedCount++;
+      return;
+    }
     this.buffer.push(event);
     if (this.buffer.size() >= this.batchSize) {
       void this.flush().catch((err) => this.reportError(err));
@@ -260,7 +311,7 @@ export class PulseOps {
 
   private startTimer(): void {
     this.timer = setInterval(() => {
-      if (this.buffer.size() > 0) {
+      if (this.retry || this.buffer.size() > 0) {
         void this.flush().catch((err) => this.reportError(err));
       }
     }, this.flushIntervalMs);
@@ -269,7 +320,7 @@ export class PulseOps {
 
   private reportError(err: unknown): void {
     try {
-      this.onError?.(err);
+      void Promise.resolve(this.onError?.(err)).catch(() => undefined);
     } catch {
       // Never allow diagnostic callbacks to throw into customer code.
     }

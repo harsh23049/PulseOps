@@ -32,6 +32,23 @@ async function createTestUser(prefix: string) {
   });
 }
 
+async function sessionToken(userId: string, ttl = 900) {
+  const sid = crypto.randomUUID();
+  await prisma.userSession.create({
+    data: {
+      userId,
+      sessionFamilyId: sid,
+      refreshTokenHash: crypto.randomUUID(),
+      expiresAt: new Date(Date.now() + 3600000),
+    },
+  });
+  return jwt.sign({ type: 'access', sid }, env.JWT_SECRET, {
+    subject: userId,
+    expiresIn: ttl,
+    algorithm: 'HS256',
+  });
+}
+
 function connectSocket(token?: string): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
     const client = createClient(baseUrl, {
@@ -152,7 +169,8 @@ describe('Socket.IO Authentication, Room Isolation & Session Revocation', () => 
     });
     await expect(connectSocket(expiredToken)).rejects.toThrow(/UNAUTHORIZED/);
 
-    const validToken = generateAccessToken(user.id);
+    await expect(connectSocket(generateAccessToken(user.id))).rejects.toThrow(/UNAUTHORIZED/);
+    const validToken = await sessionToken(user.id);
     const client = await connectSocket(validToken);
     expect(client.connected).toBe(true);
   });
@@ -163,8 +181,8 @@ describe('Socket.IO Authentication, Room Isolation & Session Revocation', () => 
     const userB = await createTestUser('user-b');
 
     const ownerToken = generateAccessToken(owner.id);
-    const userAToken = generateAccessToken(userA.id);
-    const userBToken = generateAccessToken(userB.id);
+    const userAToken = await sessionToken(userA.id);
+    const userBToken = await sessionToken(userB.id);
 
     const wsRes = await request(app)
       .post('/api/v1/workspaces')
@@ -249,6 +267,35 @@ describe('Socket.IO Authentication, Room Isolation & Session Revocation', () => 
     expect(persisted).not.toBeNull();
   });
 
+  it('expires a connected socket and rejects its stale token', async () => {
+    const user = await createTestUser('expiry');
+    const token = await sessionToken(user.id, 2);
+    const client = await connectSocket(token);
+    await waitForDisconnect(client);
+    await expect(connectSocket(token)).rejects.toThrow(/UNAUTHORIZED/);
+  });
+
+  it('reconnects after rotation and invalidates the family on replay', async () => {
+    const reg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        name: 'Refresh Socket',
+        email: crypto.randomUUID() + SOCKET_TEST_DOMAIN,
+        password: 'StrongPassword123!',
+      })
+      .expect(201);
+    const cookies = reg.headers['set-cookie'] as unknown as string[];
+    const refresh = () =>
+      request(app).post('/api/v1/auth/refresh').set('Origin', ORIGIN).set('Cookie', cookies);
+    const rotated = await refresh().expect(200);
+    const token = rotated.body.data.accessToken;
+    const client = await connectSocket(token);
+    const done = waitForDisconnect(client);
+    await refresh().expect(401);
+    await done;
+    await expect(connectSocket(token)).rejects.toThrow(/UNAUTHORIZED/);
+  });
+
   it('disconnects only the logged-out session socket on logout and all user sockets on logout-all', async () => {
     const email = `session-socket-${crypto.randomUUID()}${SOCKET_TEST_DOMAIN}`;
     const otherEmail = `other-socket-${crypto.randomUUID()}${SOCKET_TEST_DOMAIN}`;
@@ -286,6 +333,7 @@ describe('Socket.IO Authentication, Room Isolation & Session Revocation', () => 
       .expect(200);
 
     await session1DisconnectPromise;
+    await expect(connectSocket(session1Token)).rejects.toThrow(/UNAUTHORIZED/);
     expect(socketSession1.connected).toBe(false);
     expect(socketSession2.connected).toBe(true);
     expect(socketOther.connected).toBe(true);
@@ -299,6 +347,7 @@ describe('Socket.IO Authentication, Room Isolation & Session Revocation', () => 
       .expect(200);
 
     await session2DisconnectPromise;
+    await expect(connectSocket(session2Token)).rejects.toThrow(/UNAUTHORIZED/);
     expect(socketSession2.connected).toBe(false);
     expect(socketOther.connected).toBe(true);
   });

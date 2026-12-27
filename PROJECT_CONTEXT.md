@@ -2,6 +2,18 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Delivery Phase 1 — Core Hardening
+
+The modular monolith, environment-scoped credentials and v1 schema are unchanged. All six migrations remain applicable. The SDK now sends completed responses only, masks resolved paths, restricts error metadata and serializes delivery with a bounded replay slot and shutdown deadline. See `docs/sdk/nodejs-sdk.md` for counter semantics. Monitoring uses inclusive bounds with a shared end time per call.
+
+Process liveness is `GET /api/v1/health/live`. Readiness is `GET /api/v1/health/ready` or the existing `/api/v1/health`, returning 503 on database failure. Socket.IO requires an expiring JWT with a live session family. Sockets expire and disconnect on revocation. The client reconnects on token change. HTTP JWT semantics are unchanged.
+
+Project views discard key disclosures across environment and route changes, keep raw keys out of mutation results and retain drafts across environment switches. Monitoring polls visible tabs every 30 seconds by default. Set `VITE_MONITORING_REFRESH_MS=0` for manual only.
+
+Local verification via `npm run verify` covers lint, four builds, typechecks and 77 tests (10 SDK, 53 backend, 14 Playwright), including a real SDK upload rendered by the dashboard. The CI workflow provisions isolated PostgreSQL 16 and uses placeholder OAuth credentials. Local results do not establish hosted CI status.
+
+Remaining limits include in-memory delivery, local socket invalidation, merged router mount labels, unbounded database retention, manual Google linking UI work and the large frontend bundle. The next milestone is Phase 2, Alert Rules and Detection Engine.
+
 ## Delivery Phase 0 verification — 2026-12-27
 
 The React dashboard queries an Express modular monolith backed by Prisma and PostgreSQL. Socket.IO pushes notifications. Monitoring uses HTTP queries with manual refresh. The standalone Express SDK posts batches directly to the backend. FastAPI currently serves only health checks.
@@ -11,7 +23,7 @@ The React dashboard queries an Express modular monolith backed by Prisma and Pos
 - Builds and typechecks passed for all four npm workspaces. ESLint clean. Vitest passed 49 backend and 3 SDK tests. Chrome Playwright passed 14 tests including monitoring and invitation notifications. Zero failures.
 - Registered and logged in, checked owner membership, created a project with three environments and issued a development key. Real demo SDK requests persisted one normalized 200 and one 500. Health was excluded. Replaying one event inserted zero rows. Overview returned two requests and 50% errors. Smoke key revoked.
 - Express development and test health checks reported connected. FastAPI health passed. Configured Google login returned a 302 to accounts.google.com with S256 and a state cookie. Automated provider tests do not establish live consent or token exchange. Interactive Google login remains unverified.
-- Next is delivery Phase 1 Core Hardening, followed by alerts and incidents, uptime checks, runbooks, AI investigation and deployment. Review SDK fallback path privacy, aborted requests and exhausted retries, socket expiry, future timestamps, stale revealed keys after environment changes and database readiness reporting. Google linking lacks a frontend flow. Retention, deployment automation and production scaling remain open.
+- At baseline the next step was delivery Phase 1 Core Hardening, followed by alerts and incidents, uptime checks, runbooks, AI investigation and deployment. Review SDK fallback path privacy, aborted requests and exhausted retries, socket expiry, future timestamps, stale revealed keys after environment changes and database readiness reporting. Google linking lacks a frontend flow. Retention, deployment automation and production scaling remain open.
 
 ## 1. Original Project Vision & Objectives
 
@@ -87,7 +99,7 @@ Applied migrations (6 total, synced on `pulseops` and `pulseops_test`):
 - **Known Limitations / Technical Debt:**
   - Phase 0 removed unused handler arguments in the SDK error fixture. ESLint then reported zero warnings.
   - Rate limiters (`express-rate-limit`) use in-memory stores (single-instance only; Redis store deferred).
-  - SDK telemetry buffer is in-memory (lost on `SIGKILL` unless `pulseops.close()` runs on shutdown).
+  - SDK telemetry buffer is in-memory (lost on `SIGKILL`).
   - No TTL pruning or partitioning job exists yet for `telemetry_events`.
   - No automated email delivery provider is wired for workspace invitations (in-app notifications handle existing and newly verified users).
   - Frontend bundle chunk (`index-*.js` ~973 kB due to Recharts) triggers Vite's >500 kB chunk warning; code-splitting is deferred.

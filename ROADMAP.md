@@ -5,8 +5,9 @@ Development roadmap for **PulseOps**, tracking completed milestones and upcoming
 ## Delivery sequence
 
 1. **Phase 0 — Baseline verification (2026-12-27).** All four workspace builds and typechecks passed. ESLint clean after removing unused SDK test parameters. SDK 3/3, backend 49/49 and Playwright 14/14 passed. Six migrations current on both databases. The Express demo sent real SDK traffic to the Express modular monolith and PostgreSQL test database. Replay deduplication and monitoring totals matched. React dashboard and Socket.IO notification workflows passed. Standalone FastAPI health passed. Google redirect verified, interactive consent and exchange outstanding.
-2. **Phase 1 — Core Hardening (next, pending).** Address SDK privacy, aborted request accounting and delivery loss, socket session expiry, readiness reporting, monitoring window bounds and key disclosure state. Verify live Google login and close the account-linking UI gap. Track the large frontend bundle and telemetry growth.
-3. **Later delivery work.** Alerts and incidents, scheduled uptime checks, runbooks and retrieval, AI investigations, then production deployment with retention, distributed coordination and CI/CD.
+2. **Phase 1 — Core Hardening (implemented locally).** Completed-response telemetry, conservative SDK sanitization, bounded replay and close, monitoring window bounds, database readiness, session-bound sockets, safer key disclosure, visible-tab polling and initial CI. Local suites passed 10 SDK, 53 backend and 14 browser tests. No schema changes.
+3. **Phase 2 — Alert Rules and Detection Engine (next).** Define environment-scoped thresholds, deterministic evaluation windows and deduplication. No detection engine ships in Phase 1.
+4. **Later work.** Incident lifecycle, uptime checks, knowledge base and investigation tools. Defer distributed coordination to delivery Phase 5. Plan retention, Google linking UI, live provider verification, bundle optimization and deployment separately.
 
 ## Original development phases
 

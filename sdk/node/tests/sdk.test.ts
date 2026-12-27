@@ -219,3 +219,138 @@ describe('pulseops-node SDK', () => {
     expect(permanentFetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('SDK delivery and privacy', () => {
+  async function capture(
+    fetchImpl: typeof fetch,
+    options: Partial<ConstructorParameters<typeof PulseOps>[0]> = {},
+  ) {
+    const sdk = new PulseOps({
+      apiKey: 'fixture',
+      maxRetries: 0,
+      maxRetryDelayMs: 20,
+      fetchImpl,
+      ...options,
+    });
+    const app = express();
+    app.use(sdk.middleware());
+    app.get('/users/:id', (_req, res) => res.sendStatus(200));
+    const server = await startServer(app);
+    try {
+      await sendHttpRequest(server, 'GET', '/users/secret?token=hidden');
+    } finally {
+      server.close();
+    }
+    return sdk;
+  }
+  it('serializes concurrent flushes and recovers network failure once with the same ID', async () => {
+    const bodies: string[] = [];
+    const sdk = await capture(async (_, init) => {
+      bodies.push(String(init?.body));
+      if (bodies.length === 1) throw new Error('offline');
+      return createMockResponse(202);
+    });
+    await Promise.all([sdk.flush(), sdk.flush(), sdk.flush()]);
+    expect(bodies).toHaveLength(1);
+    expect(sdk.getStats().buffered).toBe(1);
+    await sdk.close();
+    expect(bodies).toEqual([bodies[0], bodies[0]]);
+    expect(bodies[0]).not.toMatch(/secret|hidden/);
+    expect(sdk.getStats()).toMatchObject({ sent: 1, retried: 1, dropped: 0, buffered: 0 });
+  });
+  it('caps Retry-After and limits replay on persistent 429', async () => {
+    const sdk = await capture(
+      async () => new Response(null, { status: 429, headers: { 'Retry-After': '120' } }),
+    );
+    const start = Date.now();
+    await sdk.flush();
+    await sdk.flush();
+    await sdk.close();
+    expect(Date.now() - start).toBeGreaterThanOrEqual(15);
+    expect(sdk.getStats()).toMatchObject({ sent: 0, retried: 1, dropped: 1, failed: 1 });
+  });
+  it('waits for Retry-After before retrying a throttled upload', async () => {
+    let calls = 0;
+    const sdk = await capture(
+      async () =>
+        ++calls === 1
+          ? new Response(null, { status: 429, headers: { 'Retry-After': '1' } })
+          : createMockResponse(202),
+      { maxRetries: 1, maxRetryDelayMs: 2000 },
+    );
+    vi.useFakeTimers();
+    try {
+      const flushing = sdk.flush();
+      await vi.advanceTimersByTimeAsync(999);
+      expect(calls).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await flushing;
+      expect(sdk.getStats()).toMatchObject({ sent: 1, retried: 1 });
+    } finally {
+      vi.useRealTimers();
+      await sdk.close();
+    }
+  });
+  it('drops permanent errors without replay', async () => {
+    const sdk = await capture(async () => createMockResponse(400), { maxRetries: 3 });
+    await sdk.flush();
+    await sdk.close();
+    expect(sdk.getStats()).toMatchObject({ retried: 0, dropped: 1 });
+  });
+  it('bounds final flushing even with a non-cooperative transport', async () => {
+    const sdk = await capture(() => new Promise(() => {}), { shutdownTimeoutMs: 40 });
+    await Promise.all([sdk.close(), sdk.close()]);
+    expect(sdk.getStats()).toMatchObject({ sent: 0, buffered: 0, dropped: 1 });
+  });
+  it('omits resolved mounts, unmatched paths and arbitrary error fields', async () => {
+    const events: TelemetryEvent[] = [];
+    const sdk = new PulseOps({
+      apiKey: 'fixture',
+      fetchImpl: async (_, init) => {
+        events.push(...JSON.parse(String(init?.body)).events);
+        return createMockResponse(202);
+      },
+    });
+    const app = express();
+    app.use(sdk.middleware());
+    const router = express.Router();
+    router.get('/items/:id', (_req, res) => {
+      res.locals.pulseopsError = {
+        name: 'private@example.com',
+        code: 'opaqueSecret',
+        message: 'private opaqueSecret',
+        stack: 'private',
+      };
+      res.sendStatus(500);
+    });
+    app.use('/:tenant', router);
+    const server = await startServer(app);
+    try {
+      await sendHttpRequest(server, 'GET', '/private/items/opaqueSecret');
+      await sendHttpRequest(server, 'GET', '/reset/private@example.com?token=opaqueSecret');
+      await sdk.close();
+      expect(events.map((e) => e.route)).toEqual(['/:mount/items/:id', '/:unmatched']);
+      expect(JSON.stringify(events)).not.toMatch(/private|opaqueSecret/);
+    } finally {
+      server.close();
+    }
+  });
+  it('counts premature close and timeout once without emitting synthetic statuses', async () => {
+    const fetchImpl = vi.fn(async () => createMockResponse(202));
+    const sdk = new PulseOps({ apiKey: 'fixture', fetchImpl, requestLifecycleTimeoutMs: 100 });
+    const app = express();
+    app.use(sdk.middleware());
+    app.get('/abort', (_req, res) => res.destroy());
+    app.get('/late', (_req, res) => setTimeout(() => res.sendStatus(200), 160));
+    const server = await startServer(app);
+    try {
+      await expect(sendHttpRequest(server, 'GET', '/abort')).rejects.toThrow();
+      await sendHttpRequest(server, 'GET', '/late');
+      await sdk.close();
+      expect(sdk.getStats()).toMatchObject({ aborted: 1, timedOut: 1 });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally {
+      server.close();
+    }
+  });
+});

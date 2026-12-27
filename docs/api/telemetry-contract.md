@@ -56,3 +56,11 @@ Content-Type: application/json
 - **All-or-nothing validation**: If any event in a batch fails schema validation, the entire batch returns `400` (`VALIDATION_ERROR`) so invalid batches never silently appear successful.
 - **Idempotency**: Duplicate `eventId`s within the same environment are safely ignored via `ON CONFLICT DO NOTHING` (`skipDuplicates: true`).
 - **Error classification**: HTTP `500..599` status codes are classified as server errors (`failedRequests`).
+
+## Completed responses and monitoring windows
+
+The Node SDK sends at most one v1 event for a completed response. Aborted connections and lifecycle timeouts increment local counters only. They contribute nothing to request totals, 5xx rates or latency percentiles. A real completed 504 counts as a server error. Older clients' synthetic statuses cannot be distinguished retrospectively.
+
+Each monitoring call uses one inclusive interval from the range start through its evaluation time, including related counts and buckets. Ingestion permits limited clock skew, but future events enter results only once the evaluation time reaches their timestamp.
+
+The SDK uses Express route templates, masks resolved mounts as `/:mount` and groups unmatched paths as `/:unmatched`. It sends allowlisted error fields and redaction markers. Direct API clients must sanitize their own fields. Retries reuse event IDs. A successful response may include duplicates.

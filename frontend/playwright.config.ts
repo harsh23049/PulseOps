@@ -22,7 +22,7 @@ export default defineConfig({
     },
     {
       command:
-        'VITE_API_URL=http://localhost:4011/api/v1 npm --workspace=@pulseops/frontend run dev -- --port 5175',
+        'VITE_MONITORING_REFRESH_MS=2000 VITE_API_URL=http://localhost:4011/api/v1 npm --workspace=@pulseops/frontend run dev -- --port 5175',
       url: 'http://localhost:5175',
       cwd: '..',
       reuseExistingServer: false,

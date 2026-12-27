@@ -6,7 +6,7 @@ export class BoundedEventBuffer {
   private droppedCount = 0;
 
   constructor(maxSize: number) {
-    this.maxSize = Math.max(1, maxSize);
+    this.maxSize = Number.isFinite(maxSize) ? Math.max(1, Math.floor(maxSize)) : 1000;
   }
 
   push(event: TelemetryEvent): void {
@@ -23,24 +23,6 @@ export class BoundedEventBuffer {
       return [];
     }
     return this.items.splice(0, Math.min(count, this.items.length));
-  }
-
-  requeueFront(events: TelemetryEvent[]): void {
-    if (events.length === 0) {
-      return;
-    }
-    const available = this.maxSize - this.items.length;
-    if (available <= 0) {
-      this.droppedCount += events.length;
-      return;
-    }
-    if (events.length > available) {
-      const overflow = events.length - available;
-      this.droppedCount += overflow;
-      this.items = [...events.slice(overflow), ...this.items];
-      return;
-    }
-    this.items = [...events, ...this.items];
   }
 
   size(): number {

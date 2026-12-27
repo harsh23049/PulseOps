@@ -2,11 +2,6 @@ import type { Request } from 'express';
 import type { PulseOpsEnvironment, TelemetryErrorMetadata } from './types';
 
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
-const UUID_SEGMENT_RE =
-  /\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?=\/|$)/gi;
-const OBJECT_ID_SEGMENT_RE = /\/[0-9a-f]{24}(?=\/|$)/gi;
-const NUMERIC_SEGMENT_RE = /\/\d+(?=\/|$)/g;
-
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]'],
   [/po_live_[A-Za-z0-9_-]+/g, 'po_live_[REDACTED]'],
@@ -30,25 +25,11 @@ function stripQueryAndHash(rawPath: string): string {
 }
 
 export function normalizeRoute(req: Request): string {
-  let candidate = '';
-
-  const matchedRoute = req.route as { path?: unknown } | undefined;
-  if (matchedRoute && typeof matchedRoute.path === 'string') {
-    candidate = `${req.baseUrl || ''}${matchedRoute.path}`;
-  } else if (
-    matchedRoute &&
-    Array.isArray(matchedRoute.path) &&
-    typeof matchedRoute.path[0] === 'string'
-  ) {
-    candidate = `${req.baseUrl || ''}${matchedRoute.path[0]}`;
-  } else {
-    const raw = req.path || req.originalUrl || req.url || '/';
-    candidate = stripQueryAndHash(raw)
-      .replace(UUID_SEGMENT_RE, '/:id')
-      .replace(OBJECT_ID_SEGMENT_RE, '/:id')
-      .replace(NUMERIC_SEGMENT_RE, '/:id');
-  }
-
+  // baseUrl contains resolved mount parameters, even with a templated leaf.
+  const path = req.route?.path;
+  const template = Array.isArray(path) ? path[0] : path;
+  if (typeof template !== 'string') return '/:unmatched';
+  const candidate = (req.baseUrl ? '/:mount' : '') + template;
   let normalized = stripQueryAndHash(candidate)
     .replace(/\/{2,}/g, '/')
     .trim();
@@ -94,16 +75,30 @@ export function sanitizeError(err: unknown): TelemetryErrorMetadata | undefined 
   const record = err as Record<string, unknown>;
   const metadata: TelemetryErrorMetadata = {};
 
-  if (typeof record.name === 'string' && record.name.trim().length > 0) {
-    metadata.name = record.name.trim().slice(0, 120);
+  // Never serialize arbitrary third-party error values or message text.
+  const { name, code, message } = record;
+  if (typeof name === 'string') {
+    metadata.name = [
+      'TypeError',
+      'RangeError',
+      'SyntaxError',
+      'ReferenceError',
+      'TimeoutError',
+      'PaymentGatewayTimeoutError',
+    ].includes(name)
+      ? name
+      : 'Error';
   }
-  if (typeof record.code === 'string' && record.code.trim().length > 0) {
-    metadata.code = record.code.trim().slice(0, 64);
-  } else if (typeof record.code === 'number') {
-    metadata.code = String(record.code).slice(0, 64);
-  }
-  if (typeof record.message === 'string' && record.message.trim().length > 0) {
-    metadata.message = redactSensitiveText(record.message.trim()).slice(0, 300);
+  if (
+    typeof code === 'string' &&
+    ['ETIMEDOUT', 'ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EPIPE', 'EAI_AGAIN'].includes(code)
+  )
+    metadata.code = code;
+  if (typeof message === 'string' && message) {
+    const markers = redactSensitiveText(message.slice(0, 1024)).match(
+      /Bearer \[REDACTED\]|password=\[REDACTED\]/gi,
+    );
+    metadata.message = markers?.join(' ').slice(0, 300) || '[REDACTED]';
   }
 
   return Object.keys(metadata).length > 0 ? metadata : undefined;

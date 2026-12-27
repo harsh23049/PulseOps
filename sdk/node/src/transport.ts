@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { TelemetryEvent } from './types';
 
 export interface TransportOptions {
@@ -6,84 +7,55 @@ export interface TransportOptions {
   events: TelemetryEvent[];
   requestTimeoutMs: number;
   maxRetries: number;
+  maxRetryDelayMs: number;
+  signal: AbortSignal;
+  onRetry: () => void;
   fetchImpl: typeof fetch;
 }
 
-export interface TransportResult {
-  ok: boolean;
-  retryable: boolean;
-  status?: number;
-  error?: Error;
+function retryDelay(value: string | null, attempt: number, cap: number) {
+  const seconds = value && /^\d+$/.test(value) ? Number(value) * 1000 : NaN;
+  const requested = Number.isNaN(seconds) ? Date.parse(value ?? '') - Date.now() : seconds;
+  return Math.min(
+    cap,
+    Math.max(requested || 0, 150 * 2 ** attempt + Math.floor(Math.random() * 100)),
+  );
 }
 
-function isPermanentHttpStatus(status: number): boolean {
-  return status >= 400 && status < 500 && status !== 429;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    timer.unref?.();
-  });
-}
-
-function computeBackoffMs(attempt: number): number {
-  const baseMs = 150 * 2 ** attempt;
-  const jitterMs = Math.floor(Math.random() * 100);
-  return Math.min(baseMs + jitterMs, 5000);
-}
-
-export async function sendBatchWithRetry(options: TransportOptions): Promise<TransportResult> {
-  const { endpointUrl, apiKey, events, requestTimeoutMs, maxRetries, fetchImpl } = options;
-
-  let lastResult: TransportResult = { ok: false, retryable: true };
-
-  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-    if (attempt > 0) {
-      await sleep(computeBackoffMs(attempt - 1));
-    }
-
+export async function sendBatchWithRetry(options: TransportOptions) {
+  const { signal, events, endpointUrl, apiKey, maxRetries, maxRetryDelayMs, fetchImpl } = options;
+  const body = JSON.stringify({ events });
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    if (attempt) options.onRetry();
+    let retryAfter: string | null = null;
+    let error: unknown;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
-    timer.unref?.();
-
+    const cancel = () => controller.abort();
+    const timeout = setTimeout(cancel, options.requestTimeoutMs);
+    signal.addEventListener('abort', cancel, { once: true });
     try {
       const response = await fetchImpl(endpointUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({ events }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body,
         signal: controller.signal,
+        redirect: 'error',
       });
-
-      if (response.ok) {
-        return { ok: true, retryable: false, status: response.status };
-      }
-
-      const permanent = isPermanentHttpStatus(response.status);
-      lastResult = {
-        ok: false,
-        retryable: !permanent,
-        status: response.status,
-        error: new Error(`PulseOps ingestion responded with status ${response.status}`),
-      };
-
-      if (permanent) {
-        return lastResult;
-      }
+      void response.body?.cancel().catch(() => undefined);
+      if (response.ok) return { ok: true } as const;
+      error = new Error(`PulseOps ingestion responded with status ${response.status}`);
+      if (response.status < 500 && response.status !== 429 && response.status !== 408)
+        return { ok: false, retryable: false, error, delay: 0 } as const;
+      retryAfter = response.headers?.get('retry-after') ?? null;
     } catch (err) {
-      const error = err instanceof Error ? err : new Error('PulseOps telemetry transport failed');
-      lastResult = {
-        ok: false,
-        retryable: true,
-        error,
-      };
+      error = err;
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', cancel);
     }
+    const delay = retryDelay(retryAfter, attempt, maxRetryDelayMs);
+    if (attempt >= maxRetries) return { ok: false, retryable: true, error, delay } as const;
+    await sleep(delay, undefined, { signal });
   }
-
-  return lastResult;
 }

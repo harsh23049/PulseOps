@@ -28,6 +28,8 @@ export interface PulseOpsConfig {
   flushIntervalMs?: number;
   maxBufferSize?: number;
   requestTimeoutMs?: number;
+  shutdownTimeoutMs?: number;
+  maxRetryDelayMs?: number;
   maxRetries?: number;
   requestLifecycleTimeoutMs?: number;
   excludeRoutes?: Array<string | RegExp>;
@@ -37,6 +39,9 @@ export interface PulseOpsConfig {
 }
 
 export interface PulseOpsStats {
+  aborted: number;
+  timedOut: number;
+  retried: number;
   buffered: number;
   dropped: number;
   sent: number;

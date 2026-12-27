@@ -1,3 +1,6 @@
+import express from 'express';
+import { once } from 'node:events';
+import { PulseOps } from 'pulseops-node';
 import crypto from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
@@ -113,7 +116,11 @@ test.describe('API Monitoring & Telemetry Dashboard E2E', () => {
       .locator('option', { hasText: 'DEVELOPMENT' })
       .getAttribute('value');
     expect(devOptionValue).toBeTruthy();
+    const draft = page.getByLabel('Project name', { exact: true });
+    await draft.fill('Unpublished draft');
     await envSelect.selectOption(devOptionValue!);
+    await expect(secretBanner).toHaveCount(0);
+    await expect(draft).toHaveValue('Unpublished draft');
     await expect(monitoringSection.getByText('No telemetry received yet')).toBeVisible();
 
     // Switch back to PRODUCTION and test time-range filter
@@ -121,8 +128,44 @@ test.describe('API Monitoring & Telemetry Dashboard E2E', () => {
       .locator('option', { hasText: 'PRODUCTION' })
       .getAttribute('value');
     await envSelect.selectOption(prodOptionValue!);
+    await expect(secretBanner).toHaveCount(0);
     await monitoringSection.getByRole('button', { name: 'Last 1h' }).click();
     await expect(monitoringSection.getByText('33.33%')).toBeVisible();
+    await test.step('polls real SDK metrics only while visible', async () => {
+      const sdk = new PulseOps({ apiKey: rawKey, endpoint: BACKEND_E2E_URL });
+      const app = express();
+      app.use(sdk.middleware());
+      app.get('/polling/:id', (_req, res) => res.sendStatus(200));
+      const server = app.listen(0, '127.0.0.1');
+      try {
+        await once(server, 'listening');
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Missing port');
+        const response = await fetch(
+          `http://127.0.0.1:${address.port}/polling/private?token=private`,
+        );
+        await response.text();
+        await sdk.flush();
+        expect(sdk.getStats().sent).toBe(1);
+        await expect(monitoringSection.getByText('/polling/:id')).toBeVisible();
+        await page.evaluate(() => {
+          Object.defineProperty(document, 'visibilityState', {
+            value: 'hidden',
+            configurable: true,
+          });
+          document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+        });
+        let calls = 0;
+        page.on('request', (r) => {
+          if (r.url().includes('/monitoring/')) calls++;
+        });
+        await page.waitForTimeout(2400);
+        expect(calls).toBe(0);
+      } finally {
+        server.close();
+        await sdk.close();
+      }
+    });
   });
 
   test('renders error state with Retry button when monitoring API fails', async ({ page }) => {

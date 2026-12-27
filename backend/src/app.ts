@@ -32,14 +32,19 @@ export function createApp(): express.Application {
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  app.get('/api/v1/health', async (_req, res) => {
+  app.get('/api/v1/health/live', (_req, res) => sendSuccess(res, { status: 'ok' }));
+  app.get(['/api/v1/health', '/api/v1/health/ready'], async (_req, res) => {
     const dbConnected = await checkDatabaseConnection();
 
+    if (!dbConnected)
+      return res
+        .status(503)
+        .json({ success: false, error: { code: 'NOT_READY', message: 'Service unavailable' } });
     return sendSuccess(res, {
       status: 'ok',
       service: 'pulseops-backend',
       environment: env.NODE_ENV,
-      database: dbConnected ? 'connected' : 'disconnected',
+      database: 'connected',
       timestamp: new Date().toISOString(),
     });
   });

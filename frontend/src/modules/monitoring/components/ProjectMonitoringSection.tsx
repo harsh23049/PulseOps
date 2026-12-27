@@ -22,6 +22,16 @@ interface ProjectMonitoringSectionProps {
   onSelectEnvId: (envId: string) => void;
 }
 
+const interval = Number(import.meta.env.VITE_MONITORING_REFRESH_MS ?? 30000);
+const polling = {
+  refetchInterval:
+    interval === 0
+      ? (false as const)
+      : Number.isFinite(interval)
+        ? Math.min(3600000, Math.max(1000, interval))
+        : 30000,
+  refetchIntervalInBackground: false,
+};
 const RANGE_OPTIONS: Array<{ value: MonitoringRange; label: string }> = [
   { value: '1h', label: 'Last 1h' },
   { value: '24h', label: 'Last 24h' },
@@ -65,6 +75,7 @@ export function ProjectMonitoringSection({
         range,
       }),
     enabled,
+    ...polling,
     retry: false,
   });
 
@@ -80,6 +91,7 @@ export function ProjectMonitoringSection({
         limit: 10,
       }),
     enabled,
+    ...polling,
   });
 
   const errorsQuery = useQuery({
@@ -94,6 +106,7 @@ export function ProjectMonitoringSection({
         limit: 10,
       }),
     enabled,
+    ...polling,
   });
 
   const handleRangeChange = (nextRange: MonitoringRange) => {

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assertConnectedToTestDatabase } from '../../../tests/dbGuard';
+import { monitoringRepository } from './monitoring.repository';
 import { createApp } from '../../app';
 import { prisma } from '../../infrastructure/database/prisma';
 import { generateAccessToken } from '../auth/auth.crypto';
@@ -100,6 +101,18 @@ describe('Monitoring Aggregation API', () => {
       .set('Authorization', `Bearer ${outsiderToken}`)
       .expect(403);
 
+    const other = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/projects`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ name: 'Other' })
+      .expect(201);
+    for (const view of ['overview', 'endpoints', 'errors']) {
+      await request(app)
+        .get(`/api/v1/workspaces/${workspaceId}/projects/${projectId}/monitoring/${view}`)
+        .query({ environmentId: other.body.data.project.environments[0].id })
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(404);
+    }
     // 3. Seed deterministic telemetry in PRODUCTION and verify DEVELOPMENT stays isolated
     const now = Date.now();
     const durations = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
@@ -122,6 +135,27 @@ describe('Monitoring Aggregation API', () => {
       })),
     });
 
+    // Out-of-window failures must affect neither counts, percentiles, routes nor errors.
+    await prisma.telemetryEvent.createMany({
+      data: [now + 240000, now - 86400001].map((timestamp) => ({
+        eventId: crypto.randomUUID(),
+        workspaceId,
+        projectId,
+        environmentId: prodEnv.id,
+        method: 'GET',
+        route: '/outside',
+        statusCode: 500,
+        durationMs: 99999,
+        timestamp: new Date(timestamp),
+      })),
+    });
+    const boundary = await monitoringRepository.getOverviewSummary(
+      prodEnv.id,
+      new Date(now - 60000),
+      new Date(now),
+    );
+    expect(boundary.totalRequests).toBe(2);
+    expect(boundary.p50LatencyMs).toBe(15);
     const overviewRes = await request(app)
       .get(`/api/v1/workspaces/${workspaceId}/projects/${projectId}/monitoring/overview`)
       .query({ environmentId: prodEnv.id, range: '24h' })
@@ -129,6 +163,12 @@ describe('Monitoring Aggregation API', () => {
       .expect(200);
 
     const summary = overviewRes.body.data.summary;
+    expect(
+      overviewRes.body.data.timeSeries.reduce(
+        (n: number, b: { totalRequests: number }) => n + b.totalRequests,
+        0,
+      ),
+    ).toBe(10);
     expect(summary.totalRequests).toBe(10);
     expect(summary.successfulRequests).toBe(9);
     expect(summary.failedRequests).toBe(1);

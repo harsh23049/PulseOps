@@ -67,7 +67,7 @@ export const monitoringRepository = {
     });
   },
 
-  async getOverviewSummary(environmentId: string, since: Date) {
+  async getOverviewSummary(environmentId: string, since: Date, until: Date) {
     const rows = await prisma.$queryRaw<OverviewSummaryRow[]>`
       SELECT
         COUNT(*)::int AS total_requests,
@@ -78,7 +78,7 @@ export const monitoringRepository = {
         PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY duration_ms)::float AS p99_latency_ms
       FROM telemetry_events
       WHERE environment_id = ${environmentId}::uuid
-        AND timestamp >= ${since}
+        AND timestamp BETWEEN ${since} AND ${until}
     `;
 
     const row = rows[0];
@@ -115,6 +115,7 @@ export const monitoringRepository = {
   async getTimeSeries(
     environmentId: string,
     since: Date,
+    until: Date,
     range: MonitoringRange,
   ): Promise<MonitoringTimeBucketDto[]> {
     const granularity = getBucketGranularity(range);
@@ -128,7 +129,7 @@ export const monitoringRepository = {
         AVG(duration_ms)::float AS avg_latency_ms
       FROM telemetry_events
       WHERE environment_id = ${environmentId}::uuid
-        AND timestamp >= ${since}
+        AND timestamp BETWEEN ${since} AND ${until}
       GROUP BY bucket
       ORDER BY bucket ASC
     `;
@@ -144,6 +145,7 @@ export const monitoringRepository = {
   async getEndpointMetrics(params: {
     environmentId: string;
     since: Date;
+    until: Date;
     page: number;
     limit: number;
   }): Promise<{ items: EndpointMetricDto[]; total: number }> {
@@ -160,7 +162,7 @@ export const monitoringRepository = {
           PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY duration_ms)::float AS p95_latency_ms
         FROM telemetry_events
         WHERE environment_id = ${params.environmentId}::uuid
-          AND timestamp >= ${params.since}
+          AND timestamp BETWEEN ${params.since} AND ${params.until}
         GROUP BY method, route
         ORDER BY total_requests DESC, route ASC
         LIMIT ${params.limit}
@@ -172,7 +174,7 @@ export const monitoringRepository = {
           SELECT 1
           FROM telemetry_events
           WHERE environment_id = ${params.environmentId}::uuid
-            AND timestamp >= ${params.since}
+            AND timestamp BETWEEN ${params.since} AND ${params.until}
           GROUP BY method, route
         ) grouped
       `,
@@ -198,12 +200,13 @@ export const monitoringRepository = {
   async getRecentErrors(params: {
     environmentId: string;
     since: Date;
+    until: Date;
     page: number;
     limit: number;
   }): Promise<{ items: RecentErrorDto[]; total: number }> {
     const where = {
       environmentId: params.environmentId,
-      timestamp: { gte: params.since },
+      timestamp: { gte: params.since, lte: params.until },
       statusCode: { gte: 500 },
     };
 

@@ -59,9 +59,7 @@ export function useNotificationSocket(): void {
       currentToken = nextToken;
       socket.auth = { token: nextToken };
 
-      if (!socket.connected) {
-        socket.connect();
-      }
+      socket.disconnect().connect();
     });
 
     socket.on('connect', syncNotifications);

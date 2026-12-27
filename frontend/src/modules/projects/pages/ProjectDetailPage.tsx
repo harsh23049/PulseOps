@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../../../components/layout/AppShell';
 import { extractApiErrorMessage } from '../../auth/services/authApi';
@@ -13,6 +13,12 @@ export function ProjectDetailPage() {
     workspaceId: string;
     projectId: string;
   }>();
+  return (
+    <ProjectView key={workspaceId + projectId} workspaceId={workspaceId} projectId={projectId} />
+  );
+}
+
+function ProjectView({ workspaceId, projectId }: { workspaceId: string; projectId: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -22,6 +28,14 @@ export function ProjectDetailPage() {
   const [keyName, setKeyName] = useState('');
   const [revealedRawKey, setRevealedRawKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const disclosure = useRef(0);
+  function selectEnvironment(id: string) {
+    if (id === selectedEnvId) return;
+    disclosure.current++;
+    setRevealedRawKey(null);
+    setSelectedEnvId(id);
+  }
 
   const wsQuery = useQuery({
     queryKey: ['workspace', workspaceId],
@@ -39,12 +53,13 @@ export function ProjectDetailPage() {
     if (projectQuery.data) {
       setEditName(projectQuery.data.name);
       setEditDescription(projectQuery.data.description ?? '');
-      if (!selectedEnvId && projectQuery.data.environments.length > 0) {
+      if (projectQuery.data.environments.length > 0) {
         const prod = projectQuery.data.environments.find((e) => e.type === 'PRODUCTION');
-        setSelectedEnvId(prod?.id ?? projectQuery.data.environments[0]!.id);
+        const initial = prod?.id ?? projectQuery.data.environments[0]!.id;
+        setSelectedEnvId((current) => current || initial);
       }
     }
-  }, [projectQuery.data, selectedEnvId]);
+  }, [projectQuery.data]);
 
   const canUpdateProject = wsQuery.data?.permissions.includes('project:update') ?? false;
   const canArchiveProject = wsQuery.data?.permissions.includes('project:archive') ?? false;
@@ -79,17 +94,25 @@ export function ProjectDetailPage() {
     onError: (err) => setErrorMsg(extractApiErrorMessage(err, 'Failed to archive project')),
   });
 
-  const createKeyMutation = useMutation({
-    mutationFn: () =>
-      projectsApi.createApiKey(workspaceId, projectId, selectedEnvId, { name: keyName.trim() }),
-    onSuccess: (res) => {
+  // Only keep secrets in this view. Never return them into the mutation cache.
+  async function reveal(request: Promise<{ rawKey: string }>) {
+    const generation = ++disclosure.current;
+    setRevealedRawKey(null);
+    const { rawKey } = await request;
+    if (generation === disclosure.current) {
+      setRevealedRawKey(rawKey);
       setErrorMsg(null);
       setKeyName('');
-      setRevealedRawKey(res.rawKey);
-      void queryClient.invalidateQueries({
-        queryKey: ['api-keys', workspaceId, projectId, selectedEnvId],
-      });
-    },
+    }
+    void queryClient.invalidateQueries({
+      queryKey: ['api-keys', workspaceId, projectId, selectedEnvId],
+    });
+  }
+  const createKeyMutation = useMutation({
+    mutationFn: () =>
+      reveal(
+        projectsApi.createApiKey(workspaceId, projectId, selectedEnvId, { name: keyName.trim() }),
+      ),
     onError: (err) => setErrorMsg(extractApiErrorMessage(err, 'Failed to create API key')),
   });
 
@@ -106,14 +129,7 @@ export function ProjectDetailPage() {
 
   const rotateKeyMutation = useMutation({
     mutationFn: (keyId: string) =>
-      projectsApi.rotateApiKey(workspaceId, projectId, selectedEnvId, keyId),
-    onSuccess: (res) => {
-      setErrorMsg(null);
-      setRevealedRawKey(res.rawKey);
-      void queryClient.invalidateQueries({
-        queryKey: ['api-keys', workspaceId, projectId, selectedEnvId],
-      });
-    },
+      reveal(projectsApi.rotateApiKey(workspaceId, projectId, selectedEnvId, keyId)),
     onError: (err) => setErrorMsg(extractApiErrorMessage(err, 'Failed to rotate API key')),
   });
 
@@ -157,7 +173,7 @@ export function ProjectDetailPage() {
             </div>
           )}
 
-          {revealedRawKey && (
+          {canManageKeys && revealedRawKey && (
             <div
               role="status"
               className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200"
@@ -187,7 +203,7 @@ export function ProjectDetailPage() {
             projectId={projectId}
             environments={project.environments}
             selectedEnvId={selectedEnvId}
-            onSelectEnvId={setSelectedEnvId}
+            onSelectEnvId={selectEnvironment}
           />
 
           <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
@@ -198,7 +214,7 @@ export function ProjectDetailPage() {
                 <button
                   key={envItem.id}
                   type="button"
-                  onClick={() => setSelectedEnvId(envItem.id)}
+                  onClick={() => selectEnvironment(envItem.id)}
                   className={`rounded-lg border px-3 py-1.5 font-mono text-xs transition ${
                     selectedEnvId === envItem.id
                       ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'

@@ -9,8 +9,7 @@ import type {
 
 const ERROR_POLICY = 'HTTP 5xx responses are classified as server errors';
 
-function getRangeStartDate(range: MonitoringRange): Date {
-  const now = Date.now();
+function getRangeStartDate(range: MonitoringRange, now: number): Date {
   switch (range) {
     case '1h':
       return new Date(now - 60 * 60 * 1000);
@@ -43,11 +42,12 @@ export const monitoringService = {
     range: MonitoringRange;
   }): Promise<MonitoringOverviewDto> {
     await ensureAuthorizedEnvironment(params);
-    const since = getRangeStartDate(params.range);
+    const until = new Date();
+    const since = getRangeStartDate(params.range, until.getTime());
 
     const [summary, timeSeries] = await Promise.all([
-      monitoringRepository.getOverviewSummary(params.environmentId, since),
-      monitoringRepository.getTimeSeries(params.environmentId, since, params.range),
+      monitoringRepository.getOverviewSummary(params.environmentId, since, until),
+      monitoringRepository.getTimeSeries(params.environmentId, since, until, params.range),
     ]);
 
     return {
@@ -68,11 +68,13 @@ export const monitoringService = {
     limit: number;
   }): Promise<PaginatedEndpointsDto> {
     await ensureAuthorizedEnvironment(params);
-    const since = getRangeStartDate(params.range);
+    const until = new Date();
+    const since = getRangeStartDate(params.range, until.getTime());
 
     const result = await monitoringRepository.getEndpointMetrics({
       environmentId: params.environmentId,
       since,
+      until,
       page: params.page,
       limit: params.limit,
     });
@@ -94,11 +96,13 @@ export const monitoringService = {
     limit: number;
   }): Promise<PaginatedRecentErrorsDto> {
     await ensureAuthorizedEnvironment(params);
-    const since = getRangeStartDate(params.range);
+    const until = new Date();
+    const since = getRangeStartDate(params.range, until.getTime());
 
     const result = await monitoringRepository.getRecentErrors({
       environmentId: params.environmentId,
       since,
+      until,
       page: params.page,
       limit: params.limit,
     });

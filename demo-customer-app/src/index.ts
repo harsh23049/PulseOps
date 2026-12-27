@@ -84,9 +84,11 @@ const server = app.listen(port, () => {
 });
 
 async function shutdown() {
+  const deadline = setTimeout(() => server.closeAllConnections(), 5000);
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  clearTimeout(deadline);
   await pulseops.close();
-  server.close(() => process.exit(0));
 }
 
-process.on('SIGINT', () => void shutdown());
-process.on('SIGTERM', () => void shutdown());
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
