@@ -6,7 +6,7 @@ Comprehensive handoff context for **PulseOps** (migrated from Antigravity to Ope
 
 The modular monolith, environment-scoped credentials and v1 schema are unchanged. All six migrations remain applicable. The SDK now sends completed responses only, masks resolved paths, restricts error metadata and serializes delivery with a bounded replay slot and shutdown deadline. See `docs/sdk/nodejs-sdk.md` for counter semantics. Monitoring uses inclusive bounds with a shared end time per call.
 
-Process liveness is `GET /api/v1/health/live`. Readiness is `GET /api/v1/health/ready` or the existing `/api/v1/health`, returning 503 on database failure. Socket.IO requires an expiring JWT with a live session family. Sockets expire and disconnect on revocation. The client reconnects on token change. HTTP JWT semantics are unchanged.
+Process liveness is `GET /api/v1/health/live`. Readiness is `GET /api/v1/health/ready` or the existing `/api/v1/health`, returning 503 on database failure. Socket.IO requires an expiring JWT with a live session family. Sockets expire and disconnect on revocation. The client reconnects on token change. HTTP JWT semantics are unchanged. Axios snapshots a per-tab refresh counter before dispatch so a delayed 401 reuses a completed rotation. Playwright verifies simultaneous and delayed responses with exactly one refresh in each case.
 
 Project views discard key disclosures across environment and route changes, keep raw keys out of mutation results and retain drafts across environment switches. Monitoring polls visible tabs every 30 seconds by default. Set `VITE_MONITORING_REFRESH_MS=0` for manual only.
 

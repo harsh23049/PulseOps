@@ -1,8 +1,14 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import { coordinateTokenRefresh, getAccessToken, setAccessToken } from './authRefreshCoordinator';
+import {
+  coordinateTokenRefresh,
+  getRefreshGeneration,
+  getAccessToken,
+  setAccessToken,
+} from './authRefreshCoordinator';
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
+  _refreshGeneration?: number;
 }
 
 const AUTH_SKIP_REFRESH_PATHS = [
@@ -34,6 +40,8 @@ apiClient.interceptors.request.use((config) => {
     return config;
   }
 
+  // A different tab may refresh while this request is still in flight.
+  (config as RetryableRequestConfig)._refreshGeneration = getRefreshGeneration();
   const token = getAccessToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -65,7 +73,7 @@ apiClient.interceptors.response.use(
         data: { accessToken: string };
       }>('/auth/refresh');
       return response.data.data.accessToken;
-    });
+    }, originalRequest._refreshGeneration);
 
     if (result.status === 'terminal_failure') {
       setAccessToken(null, false);

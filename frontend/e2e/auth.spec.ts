@@ -111,69 +111,84 @@ test.describe('Frontend Auth Integration', () => {
       await route.continue();
     });
 
-    // Simulate simultaneous expired-access-token 401s across both open tabs
-    let tab1Intercepted = false;
-    let tab2Intercepted = false;
-    await tab1.route('**/api/v1/auth/me', async (route) => {
-      if (!tab1Intercepted) {
-        tab1Intercepted = true;
-        await route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            success: false,
-            error: { code: 'ACCESS_TOKEN_EXPIRED', message: 'Access token has expired' },
-          }),
-        });
-        return;
-      }
-      await route.continue();
-    });
-    await tab2.route('**/api/v1/auth/me', async (route) => {
-      if (!tab2Intercepted) {
-        tab2Intercepted = true;
-        await route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            success: false,
-            error: { code: 'ACCESS_TOKEN_EXPIRED', message: 'Access token has expired' },
-          }),
-        });
-        return;
-      }
-      await route.continue();
-    });
+    for (const delayed of [false, true]) {
+      refreshRequestCount = 0;
+      // Both requests must be in flight before either 401. Also exercise a
+      // delayed 401 delivered after the other tab finishes refreshing.
+      let releaseBoth!: () => void;
+      const bothStarted = new Promise<void>((resolve) => {
+        releaseBoth = resolve;
+      });
+      let tab1Intercepted = false;
+      let tab2Intercepted = false;
+      await tab1.route('**/api/v1/auth/me', async (route) => {
+        if (!tab1Intercepted) {
+          tab1Intercepted = true;
+          if (tab2Intercepted) releaseBoth();
+          await bothStarted;
+          await route.fulfill({
+            status: 401,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              success: false,
+              error: { code: 'ACCESS_TOKEN_EXPIRED', message: 'Access token has expired' },
+            }),
+          });
+          return;
+        }
+        await route.continue();
+      });
+      await tab2.route('**/api/v1/auth/me', async (route) => {
+        if (!tab2Intercepted) {
+          tab2Intercepted = true;
+          if (tab1Intercepted) releaseBoth();
+          await bothStarted;
+          if (delayed) await refreshResponsePromise;
+          await route.fulfill({
+            status: 401,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              success: false,
+              error: { code: 'ACCESS_TOKEN_EXPIRED', message: 'Access token has expired' },
+            }),
+          });
+          return;
+        }
+        await route.continue();
+      });
 
-    const refreshResponsePromise = Promise.race([
-      tab1.waitForResponse(
-        (res) => res.url().includes('/api/v1/auth/refresh') && res.request().method() === 'POST',
-      ),
-      tab2.waitForResponse(
-        (res) => res.url().includes('/api/v1/auth/refresh') && res.request().method() === 'POST',
-      ),
-    ]);
-    const tab1MePromise = tab1.waitForResponse(
-      (res) => res.url().includes('/api/v1/auth/me') && res.status() === 200,
-    );
-    const tab2MePromise = tab2.waitForResponse(
-      (res) => res.url().includes('/api/v1/auth/me') && res.status() === 200,
-    );
+      const refreshResponsePromise = Promise.race([
+        tab1.waitForResponse(
+          (res) => res.url().includes('/api/v1/auth/refresh') && res.request().method() === 'POST',
+        ),
+        tab2.waitForResponse(
+          (res) => res.url().includes('/api/v1/auth/refresh') && res.request().method() === 'POST',
+        ),
+      ]);
+      const tab1MePromise = tab1.waitForResponse(
+        (res) => res.url().includes('/api/v1/auth/me') && res.status() === 200,
+      );
+      const tab2MePromise = tab2.waitForResponse(
+        (res) => res.url().includes('/api/v1/auth/me') && res.status() === 200,
+      );
 
-    await Promise.all([
-      tab1.getByRole('button', { name: 'Verify session' }).click(),
-      tab2.getByRole('button', { name: 'Verify session' }).click(),
-    ]);
+      await Promise.all([
+        tab1.getByRole('button', { name: 'Verify session' }).click(),
+        tab2.getByRole('button', { name: 'Verify session' }).click(),
+      ]);
 
-    await refreshResponsePromise;
-    await tab1MePromise;
-    await tab2MePromise;
+      await refreshResponsePromise;
+      await tab1MePromise;
+      await tab2MePromise;
 
-    await expect(tab1).toHaveURL(/\/dashboard$/);
-    await expect(tab2).toHaveURL(/\/dashboard$/);
-    await expect(tab1.getByText('Active', { exact: true })).toBeVisible();
-    await expect(tab2.getByText('Active', { exact: true })).toBeVisible();
-    expect(refreshRequestCount).toBe(1);
+      await expect(tab1).toHaveURL(/\/dashboard$/);
+      await expect(tab2).toHaveURL(/\/dashboard$/);
+      await expect(tab1.getByText('Active', { exact: true })).toBeVisible();
+      await expect(tab2.getByText('Active', { exact: true })).toBeVisible();
+      expect(refreshRequestCount).toBe(1);
+      await tab1.unroute('**/api/v1/auth/me');
+      await tab2.unroute('**/api/v1/auth/me');
+    }
 
     // Logout in tab1 must propagate via BroadcastChannel and redirect tab2 to /login
     await tab1.getByRole('button', { name: 'Log out', exact: true }).click();

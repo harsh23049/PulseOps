@@ -18,7 +18,13 @@ const LOCK_NAME = 'pulseops_auth_refresh_lock';
 
 let inMemoryAccessToken: string | null = null;
 let inFlightRefresh: Promise<RefreshResult> | null = null;
-let lastRefresh: { token: string; completedAt: number } | null = null;
+// Local sequence numbers also distinguish two rotations that produce identical
+// JWTs within one second. No token or coordination state is persisted.
+let refreshGeneration = 0;
+
+export function getRefreshGeneration(): number {
+  return refreshGeneration;
+}
 const listeners = new Set<AuthChannelListener>();
 const tokenListeners = new Set<TokenChangeListener>();
 
@@ -62,10 +68,9 @@ if (channel) {
 
     const msg = event.data;
     if (msg.type === 'REFRESH_SUCCESS') {
-      lastRefresh = { token: msg.accessToken, completedAt: msg.completedAt };
+      refreshGeneration++;
       updateInMemoryAccessToken(msg.accessToken);
     } else if (msg.type === 'REFRESH_FAILED' || msg.type === 'LOGOUT') {
-      lastRefresh = null;
       updateInMemoryAccessToken(null);
     }
 
@@ -95,7 +100,6 @@ export function getAccessToken(): string | null {
 
 export function setAccessToken(token: string | null, broadcastLogout = true): void {
   if (token === null) {
-    lastRefresh = null;
     updateInMemoryAccessToken(null);
     if (broadcastLogout) {
       channel?.postMessage({ type: 'LOGOUT' } satisfies AuthChannelMessage);
@@ -121,23 +125,21 @@ async function runWithCrossTabLock<T>(fn: () => Promise<T>): Promise<T> {
  */
 export async function coordinateTokenRefresh(
   refreshFn: () => Promise<string>,
+  generation = refreshGeneration,
 ): Promise<RefreshResult> {
   if (inFlightRefresh) {
     return inFlightRefresh;
   }
 
-  const requestStartedAt = Date.now();
-
   inFlightRefresh = runWithCrossTabLock(async (): Promise<RefreshResult> => {
-    if (lastRefresh && lastRefresh.completedAt >= requestStartedAt) {
-      updateInMemoryAccessToken(lastRefresh.token);
-      return { status: 'success', accessToken: lastRefresh.token };
+    if (generation !== refreshGeneration && inMemoryAccessToken) {
+      return { status: 'success', accessToken: inMemoryAccessToken };
     }
 
     try {
       const nextToken = await refreshFn();
       const completedAt = Date.now();
-      lastRefresh = { token: nextToken, completedAt };
+      refreshGeneration++;
       updateInMemoryAccessToken(nextToken);
       channel?.postMessage({
         type: 'REFRESH_SUCCESS',
@@ -149,7 +151,6 @@ export async function coordinateTokenRefresh(
       return { status: 'success', accessToken: nextToken };
     } catch (err) {
       if (isTerminalAuthError(err)) {
-        lastRefresh = null;
         updateInMemoryAccessToken(null);
         channel?.postMessage({
           type: 'REFRESH_FAILED',
