@@ -1,3 +1,4 @@
+import { alertsRouter } from './modules/alerts/alerts.routes';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
@@ -60,6 +61,10 @@ export function createApp(): express.Application {
     apiKeysRouter,
   );
 
+  app.use(
+    '/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/alerts',
+    alertsRouter,
+  );
   app.use(notFoundHandler);
   app.use(errorHandler);
 

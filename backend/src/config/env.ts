@@ -20,6 +20,10 @@ const optionalNonEmptyString = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    ALERT_SCHEDULER_ENABLED: z.enum(['true', 'false']).optional(),
+    ALERT_POLL_MS: z.coerce.number().int().min(250).max(60000).default(1000),
+    ALERT_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(25),
+    ALERT_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(3),
     PORT: z.coerce.number().int().positive().default(4000),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     CORS_ORIGIN: z
@@ -85,6 +89,10 @@ if (!parsed.success) {
 
 export const env = {
   ...parsed.data,
+  ALERT_SCHEDULER_ENABLED:
+    parsed.data.ALERT_SCHEDULER_ENABLED === undefined
+      ? parsed.data.NODE_ENV !== 'test'
+      : parsed.data.ALERT_SCHEDULER_ENABLED === 'true',
   COOKIE_SECURE: parsed.data.REFRESH_COOKIE_SECURE ?? parsed.data.NODE_ENV === 'production',
   TRUST_PROXY_SETTING: parseTrustProxy(parsed.data.TRUST_PROXY),
   IS_GOOGLE_OAUTH_CONFIGURED: Boolean(

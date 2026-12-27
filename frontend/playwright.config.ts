@@ -14,7 +14,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        'NODE_ENV=test PORT=4011 CORS_ORIGIN=http://localhost:5175 npm --workspace=@pulseops/backend run dev',
+        'NODE_ENV=test ALERT_SCHEDULER_ENABLED=true ALERT_POLL_MS=250 PORT=4011 CORS_ORIGIN=http://localhost:5175 npm --workspace=@pulseops/backend run dev',
       url: 'http://localhost:4011/api/v1/health',
       cwd: '..',
       reuseExistingServer: false,

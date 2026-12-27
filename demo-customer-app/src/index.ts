@@ -80,7 +80,10 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 const server = app.listen(port, () => {
-  console.info(`Demo customer app listening on http://localhost:${port}`);
+  const address = server.address();
+  console.info(
+    `Demo customer app listening on http://localhost:${typeof address === 'object' && address ? address.port : port}`,
+  );
 });
 
 async function shutdown() {

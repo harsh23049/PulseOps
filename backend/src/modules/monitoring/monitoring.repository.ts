@@ -67,8 +67,13 @@ export const monitoringRepository = {
     });
   },
 
-  async getOverviewSummary(environmentId: string, since: Date, until: Date) {
-    const rows = await prisma.$queryRaw<OverviewSummaryRow[]>`
+  async getOverviewSummary(
+    environmentId: string,
+    since: Date,
+    until: Date,
+    db: Prisma.TransactionClient = prisma,
+  ) {
+    const rows = await db.$queryRaw<OverviewSummaryRow[]>`
       SELECT
         COUNT(*)::int AS total_requests,
         COUNT(*) FILTER (WHERE status_code >= 500)::int AS failed_requests,

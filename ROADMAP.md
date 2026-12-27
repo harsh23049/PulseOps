@@ -5,9 +5,10 @@ Development roadmap for **PulseOps**, tracking completed milestones and upcoming
 ## Delivery sequence
 
 1. **Phase 0 — Baseline verification (2026-12-27).** All four workspace builds and typechecks passed. ESLint clean after removing unused SDK test parameters. SDK 3/3, backend 49/49 and Playwright 14/14 passed. Six migrations current on both databases. The Express demo sent real SDK traffic to the Express modular monolith and PostgreSQL test database. Replay deduplication and monitoring totals matched. React dashboard and Socket.IO notification workflows passed. Standalone FastAPI health passed. Google redirect verified, interactive consent and exchange outstanding.
-2. **Phase 1 — Core Hardening (implemented locally).** Completed-response telemetry, conservative SDK sanitization, bounded replay and close, monitoring window bounds, database readiness, session-bound sockets, safer key disclosure, visible-tab polling and initial CI. Local suites passed 10 SDK, 53 backend and 14 browser tests. No schema changes.
-3. **Phase 2 — Alert Rules and Detection Engine (next).** Define environment-scoped thresholds, deterministic evaluation windows and deduplication. No detection engine ships in Phase 1.
-4. **Later work.** Incident lifecycle, uptime checks, knowledge base and investigation tools. Defer distributed coordination to delivery Phase 5. Plan retention, Google linking UI, live provider verification, bundle optimization and deployment separately.
+2. **Phase 1 — Core Hardening (completed).** Completed-response telemetry, conservative SDK sanitization, bounded replay and close, monitoring window bounds, database readiness, session-bound sockets, safer key disclosure, visible-tab polling and initial CI. Local suites passed 10 SDK, 53 backend and 14 browser tests. No schema changes.
+3. **Phase 2 — Alert Rules and Detection Engine (completed).** Environment-scoped configuration, six metrics, persisted schedules, breach and recovery streaks, cooldown flags and history UI. See [design and verification](docs/architecture/alert-engine.md).
+4. **Phase 3 — Incident Management (next).** Consume durable events by ID with tenant isolation. Define incident creation, acknowledgement, resolution, comments and timeline semantics separately.
+5. **Later work.** External uptime checks, knowledge base and investigation tools. Distributed coordination remains deferred to Phase 5. Plan retention, Google linking UI, live provider verification, bundle optimization and deployment separately.
 
 ## Original development phases
 
@@ -34,23 +35,11 @@ The original numbering below preserves historical references. Use the delivery s
 
 ## Remaining Milestones
 
-1. **Incident Management & Alert Rules (Backend + Frontend)**
+1. **Incident Management (Backend + Frontend)**
 2. **External Health Checks & Background Job Scheduler**
 3. **Knowledge Base Runbook Upload & Qdrant RAG Pipeline (`backend` + `ai-service`)**
 4. **AI Incident Investigation Assistant (FastAPI + Gemini)**
 5. **Production Hardening (Redis, Telemetry Retention Jobs, CI/CD)**
-
-## Alert implementation plan after Core Hardening
-
-**Implement Alert Rules & Incident Management (Phase 5A):**
-
-1. Inspect existing RBAC permissions already defined in `backend/src/modules/workspaces/workspaces.rbac.ts`:
-   - `incident:read`, `incident:acknowledge`, `incident:comment` (allowed for `OWNER`, `ADMIN`, `MEMBER`)
-   - `incident:resolve` (allowed for `OWNER` only — verify/confirm policy before changing)
-   - Alert rule management (`OWNER` and `ADMIN`)
-2. Design and add an additive Prisma migration for `AlertRule`, `Incident`, `IncidentComment` / `IncidentTimelineEvent` (and `NotificationType` extension if alert/incident notifications are emitted). Apply to both `pulseops` and `pulseops_test`.
-3. Implement `backend/src/modules/alerts/` and `backend/src/modules/incidents/` with workspace/project/environment authorization, alert evaluation against `TelemetryEvent` windows (error rate / p95 latency / 5xx count thresholds), and transactional incident state transitions.
-4. Emit real-time Socket.IO events to authorized workspace/user rooms when incidents are triggered or updated, and connect `frontend/src/modules/alerts/` and `frontend/src/modules/incidents/`.
 
 ## Acceptance Criteria for Upcoming Features
 

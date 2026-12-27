@@ -16,11 +16,14 @@ erDiagram
     Project ||--o{ ProjectApiKey : "authenticates via"
     Project ||--o{ TelemetryEvent : "records"
     Project ||--o{ HealthCheck : "monitored by"
-    Project ||--o{ AlertRule : "configured with"
+    Project ||--o{ ProjectEnvironment : "contains"
+    ProjectEnvironment ||--o{ AlertRule : "configured with"
+    AlertRule ||--o{ AlertEvaluation : "records"
+    AlertEvaluation ||--o| AlertEvent : "transitions"
     Project ||--o{ Incident : "experiences"
 
     HealthCheck ||--o{ HealthCheckResult : "produces"
-    AlertRule ||--o{ Incident : "triggers"
+    AlertEvent ||--o| Incident : "planned integration"
 
     Incident ||--o{ IncidentComment : "has"
     Incident ||--o{ IncidentTimeline : "logs"
@@ -31,23 +34,23 @@ erDiagram
 
 ## 2. Core Entities
 
-| Entity              | Purpose                             | Key Constraints / Notes                                                                       |
-| ------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------- |
-| `User`              | Registered developer account        | Unique `email`; password stored as cryptographic hash (`bcrypt`/`argon2`)                     |
-| `Workspace`         | Organization / tenant boundary      | Owns projects and knowledge documents                                                         |
-| `WorkspaceMember`   | Maps users to workspaces            | Composite unique `(workspaceId, userId)`; supports roles (`OWNER`, `MEMBER`)                  |
-| `Project`           | Monitored backend service           | Belongs to a `Workspace`; represents one API/service                                          |
-| `ProjectApiKey`     | Ingestion credential for SDK        | Stores `keyPrefix` (display) and `keyHash` (SHA-256), plus `revokedAt` and `lastUsedAt`       |
-| `TelemetryEvent`    | Individual HTTP request metric      | `projectId`, `method`, `route`, `statusCode`, `durationMs`, `timestamp`, sanitized error info |
-| `HealthCheck`       | External uptime check config        | Target URL, interval, timeout, failure threshold                                              |
-| `HealthCheckResult` | Outcome of a health-check ping      | Availability, HTTP status, response time, error/timeout flag                                  |
-| `AlertRule`         | Threshold rule for incidents        | Error rate %, latency threshold (ms), or consecutive health-check failures                    |
-| `Incident`          | Tracked service degradation         | Lifecycle: `OPEN -> ACKNOWLEDGED -> INVESTIGATING -> RESOLVED`                                |
-| `IncidentComment`   | Developer investigation notes       | Linked to `Incident` and `User`                                                               |
-| `IncidentTimeline`  | Audit log of incident events        | Tracks creation, status changes, and AI investigations                                        |
-| `KnowledgeDocument` | Uploaded workspace doc (PDF/TXT/MD) | Belongs to `Workspace`; tracks indexing status (`PENDING`, `PROCESSING`, `READY`, `FAILED`)   |
-| `DocumentChunk`     | Chunk metadata for RAG              | References Qdrant point IDs and `workspaceId`                                                 |
-| `AiInvestigation`   | Saved Gemini analysis               | Linked to `Incident`; stores prompt, retrieved evidence summary, and response                 |
+| Entity              | Purpose                                  | Key Constraints / Notes                                                                       |
+| ------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `User`              | Registered developer account             | Unique `email`; password stored as cryptographic hash (`bcrypt`/`argon2`)                     |
+| `Workspace`         | Organization / tenant boundary           | Owns projects and knowledge documents                                                         |
+| `WorkspaceMember`   | Maps users to workspaces                 | Composite unique `(workspaceId, userId)`; supports roles (`OWNER`, `MEMBER`)                  |
+| `Project`           | Monitored backend service                | Belongs to a `Workspace`; represents one API/service                                          |
+| `ProjectApiKey`     | Ingestion credential for SDK             | Stores `keyPrefix` (display) and `keyHash` (SHA-256), plus `revokedAt` and `lastUsedAt`       |
+| `TelemetryEvent`    | Individual HTTP request metric           | `projectId`, `method`, `route`, `statusCode`, `durationMs`, `timestamp`, sanitized error info |
+| `HealthCheck`       | External uptime check config             | Target URL, interval, timeout, failure threshold                                              |
+| `HealthCheckResult` | Outcome of a health-check ping           | Availability, HTTP status, response time, error/timeout flag                                  |
+| `AlertRule`         | [Environment detection](alert-engine.md) | Versioned schedule, evaluations and transition events                                         |
+| `Incident`          | Tracked service degradation              | Lifecycle: `OPEN -> ACKNOWLEDGED -> INVESTIGATING -> RESOLVED`                                |
+| `IncidentComment`   | Developer investigation notes            | Linked to `Incident` and `User`                                                               |
+| `IncidentTimeline`  | Audit log of incident events             | Tracks creation, status changes, and AI investigations                                        |
+| `KnowledgeDocument` | Uploaded workspace doc (PDF/TXT/MD)      | Belongs to `Workspace`; tracks indexing status (`PENDING`, `PROCESSING`, `READY`, `FAILED`)   |
+| `DocumentChunk`     | Chunk metadata for RAG                   | References Qdrant point IDs and `workspaceId`                                                 |
+| `AiInvestigation`   | Saved Gemini analysis                    | Linked to `Incident`; stores prompt, retrieved evidence summary, and response                 |
 
 ## 3. Indexing & Retention Strategy
 

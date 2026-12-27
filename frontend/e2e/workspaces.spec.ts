@@ -1,3 +1,4 @@
+import { verifyAlerts } from './verifyAlerts';
 import crypto from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
@@ -14,7 +15,11 @@ test.describe('Workspace, Project & API Key Management E2E', () => {
   test('creates workspace, creates project, generates/rotates/revokes API key with one-time secret', async ({
     page,
   }) => {
+    test.setTimeout(110000);
     const owner = uniqueUser('ws-owner');
+    const registration = page.waitForResponse(
+      (r) => r.url().endsWith('/auth/register') && r.request().method() === 'POST',
+    );
 
     await page.goto('/register');
     await page.getByLabel('Full Name').fill(owner.name);
@@ -51,6 +56,9 @@ test.describe('Workspace, Project & API Key Management E2E', () => {
     await expect(page.getByText('Revoked', { exact: true })).toBeVisible();
     await expect(page.getByText('Active', { exact: true })).toBeVisible();
 
+    const token = (await (await registration).json()).data.accessToken;
+    await test.step('real demo traffic drives alert history and recovery', () =>
+      verifyAlerts(page, token));
     // Revoke active key
     await page.getByRole('button', { name: 'Revoke' }).first().click();
     await expect(page.getByRole('button', { name: 'Revoke' })).toHaveCount(0);

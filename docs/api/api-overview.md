@@ -36,6 +36,8 @@ Defined in `backend/src/utils/apiResponse.ts` and `backend/src/middleware/errorH
 
 ## 3. Currently Implemented Endpoints
 
+- [Environment-scoped alert rules, evaluations and events](alerts.md)
+
 ### Core Backend (`http://localhost:4000`)
 
 - `GET /api/v1/health` — Returns service status, environment, timestamp, and live PostgreSQL connectivity (`connected` | `disconnected`).
@@ -53,5 +55,5 @@ Defined in `backend/src/utils/apiResponse.ts` and `backend/src/middleware/errorH
 | Telemetry           | `/api/v1/telemetry/ingest`                                                       | Batch telemetry ingestion from `pulseops-node`              |
 | Monitoring          | `/api/v1/workspaces/:workspaceId/projects/:projectId/monitoring/*`               | Aggregated counts, error rates, p50/p95/p99 latency, errors |
 | Health Checks       | `/api/v1/projects/:projectId/health-checks`                                      | Configure external uptime targets and view results          |
-| Alerts & Incidents  | `/api/v1/projects/:projectId/alerts`, `/api/v1/incidents`                        | Threshold rules, incident lifecycle, comments, timeline     |
+| Incidents           | Planned                                                                          | Incident lifecycle, comments and timeline                   |
 | Knowledge Base & AI | `/api/v1/workspaces/:workspaceId/documents`, `/api/v1/incidents/:id/investigate` | Runbook uploads (RAG) and Gemini incident investigation     |

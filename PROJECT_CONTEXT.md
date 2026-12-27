@@ -2,6 +2,12 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Delivery Phase 2 — Alert Rules and Detection Engine
+
+Environment-scoped [rules and history](docs/api/alerts.md) now run in the modular backend. Owners and admins manage rules, members can read them. The project view follows the selected environment. The [engine](docs/architecture/alert-engine.md) shares monitoring aggregates and persists versioned evaluations and durable transition events in PostgreSQL. Active breaches survive missing data. Cooldown marks notification eligibility without losing transitions.
+
+Local npm run verify passed 97 tests (10 SDK, 73 backend and 14 Playwright). The browser test uses the compiled demo and a rotated temporary key for normal, firing, sustained firing, recovery and a new breach. Database inspection confirmed BREACH, RECOVERY, BREACH with the second breach notification suppressed, and both test keys revoked. The next milestone is Phase 3 incident management. No incident or external notification consumer is implemented.
+
 ## Delivery Phase 1 — Core Hardening
 
 The modular monolith, environment-scoped credentials and v1 schema are unchanged. All six migrations remain applicable. The SDK now sends completed responses only, masks resolved paths, restricts error metadata and serializes delivery with a bounded replay slot and shutdown deadline. See `docs/sdk/nodejs-sdk.md` for counter semantics. Monitoring uses inclusive bounds with a shared end time per call.
@@ -12,7 +18,7 @@ Project views discard key disclosures across environment and route changes, keep
 
 Local verification via `npm run verify` covers lint, four builds, typechecks and 77 tests (10 SDK, 53 backend, 14 Playwright), including a real SDK upload rendered by the dashboard. The CI workflow provisions isolated PostgreSQL 16 and uses placeholder OAuth credentials. Local results do not establish hosted CI status.
 
-Remaining limits include in-memory delivery, local socket invalidation, merged router mount labels, unbounded database retention, manual Google linking UI work and the large frontend bundle. The next milestone is Phase 2, Alert Rules and Detection Engine.
+Remaining limits include in-memory delivery, local socket invalidation, merged router mount labels, unbounded database retention, manual Google linking UI work and the large frontend bundle. Phase 2 followed this baseline.
 
 ## Delivery Phase 0 verification — 2026-12-27
 
@@ -32,7 +38,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 1. Developers register/sign in, create workspaces and projects, and generate environment-scoped API keys (`DEVELOPMENT`, `STAGING`, `PRODUCTION`).
 2. Customer Node.js/Express applications install `pulseops-node` and stream sanitized HTTP telemetry asynchronously without blocking or crashing the host app.
 3. PulseOps ingests, deduplicates, and aggregates telemetry into real metrics (request volume, 5xx error rate, avg/p50/p95/p99 latency, endpoint performance, recent errors).
-4. Future phases add uptime health checks, threshold-based alert rules, incident lifecycle management with real-time updates, and a Python/FastAPI Gemini + Qdrant RAG assistant to investigate incidents using telemetry and uploaded runbooks.
+4. Future phases add uptime health checks, incident lifecycle management with real-time updates, and a Python/FastAPI Gemini + Qdrant RAG assistant to investigate incidents using telemetry and uploaded runbooks.
 
 ## 2. Current Implementation Status
 
@@ -61,8 +67,8 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 
 ### Scaffolded / Planned (Not Yet Implemented)
 
-- **Backend empty module folders:** `alerts/`, `health-checks/`, `incidents/`, `knowledge-base/`, `ai-investigation/`, `users/` (only `.gitkeep` or unimplemented), plus `infrastructure/redis/`, `email/`, `storage/`, `jobs/`.
-- **Frontend empty module folders:** `alerts/`, `incidents/`, `knowledge-base/`, `ai-investigation/`.
+- **Backend empty module folders:** `health-checks/`, `incidents/`, `knowledge-base/`, `ai-investigation/`, `users/` (only `.gitkeep` or unimplemented), plus `infrastructure/redis/`, `email/`, `storage/`.
+- **Frontend empty module folders:** `incidents/`, `knowledge-base/`, `ai-investigation/`.
 - **AI Service (`ai-service/app/`):** Only `main.py` (`/health`) and `config.py` are implemented; `agents/`, `rag/`, `tools/`, `guardrails/`, `services/` are `.gitkeep` placeholders.
 
 ## 3. Key Architectural Decisions & Reasoning
@@ -75,7 +81,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 
 ## 4. Database Design (`backend/prisma/schema.prisma`)
 
-Applied migrations (6 total, synced on `pulseops` and `pulseops_test`):
+Applied migrations (7 total, synced on `pulseops` and `pulseops_test`):
 
 1. `20261207085557_init_core_tenant_and_environment_api_keys`: `User`, `Workspace`, `WorkspaceMember`, `Project`, `ProjectEnvironment`, `ProjectApiKey`.
 2. `20261207110106_add_auth_oauth_and_sessions`: `OAuthAccount`, `UserSession`, nullable `User.passwordHash`.
@@ -83,6 +89,8 @@ Applied migrations (6 total, synced on `pulseops` and `pulseops_test`):
 4. `20261208162627_add_workspace_invitations`: `WorkspaceInvitation`.
 5. `20261209145255_add_notifications_and_invitation_status`: `Notification`, `InvitationStatus`, `NotificationType`.
 6. `20261209175900_add_telemetry_events`: `TelemetryEvent` with `@@unique([environmentId, eventId])` and 5 query indexes.
+
+7. `20261227112624_environment_alerts` adds AlertRule, AlertEvaluation and AlertEvent.
 
 ## 5. Important Files & Responsibilities
 
@@ -107,5 +115,5 @@ Applied migrations (6 total, synced on `pulseops` and `pulseops_test`):
 ## 7. Unresolved Questions
 
 - Retention window policy for `telemetry_events` (e.g. 30 vs 90 days) before implementing background pruning.
-- Whether alert evaluation will run via a periodic polling worker or inline/Redis queue when Redis/BullMQ is introduced.
+- How to migrate the current bounded scheduler to distributed workers in Phase 5.
 - Choice of email provider (e.g., Resend / SMTP / SES) for external invitation and alert emails.

@@ -1,3 +1,4 @@
+import { AlertRules } from '../../alerts/AlertRules';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -206,6 +207,15 @@ function ProjectView({ workspaceId, projectId }: { workspaceId: string; projectI
             onSelectEnvId={selectEnvironment}
           />
 
+          {selectedEnvId && (
+            <AlertRules
+              key={selectedEnvId}
+              environmentId={selectedEnvId}
+              projectId={projectId}
+              workspaceId={workspaceId}
+              manage={!!wsQuery.data?.permissions.includes('alert:manage')}
+            />
+          )}
           <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
             <h2 className="text-base font-semibold text-white">Environments &amp; API Keys</h2>
 

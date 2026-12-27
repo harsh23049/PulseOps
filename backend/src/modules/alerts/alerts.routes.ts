@@ -1,0 +1,16 @@
+import { Router } from 'express';
+import { authenticate } from '../../middleware/authenticate';
+import { authorizeWorkspace } from '../../middleware/authorizeWorkspace';
+import { asyncHandler } from '../../utils/asyncHandler';
+import { alertsController as controller } from './alerts.controller';
+export const alertsRouter = Router({ mergeParams: true });
+const read = authorizeWorkspace('project:read');
+const manage = authorizeWorkspace('alert:manage');
+alertsRouter.use(authenticate);
+alertsRouter.get('/', read, asyncHandler(controller.list));
+alertsRouter.post('/', manage, asyncHandler(controller.create));
+alertsRouter.get('/:alertId', read, asyncHandler(controller.get));
+alertsRouter.patch('/:alertId', manage, asyncHandler(controller.update));
+alertsRouter.delete('/:alertId', manage, asyncHandler(controller.archive));
+alertsRouter.get('/:alertId/evaluations', read, asyncHandler(controller.evaluations));
+alertsRouter.get('/:alertId/events', read, asyncHandler(controller.events));

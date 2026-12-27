@@ -9,6 +9,7 @@ export type WorkspacePermission =
   | 'project:update'
   | 'project:archive'
   | 'environment:manage'
+  | 'alert:manage'
   | 'api_key:manage'
   | 'member:invite'
   | 'member:remove'
@@ -28,6 +29,7 @@ const OWNER_PERMISSIONS: readonly WorkspacePermission[] = [
   'project:update',
   'project:archive',
   'environment:manage',
+  'alert:manage',
   'api_key:manage',
   'member:invite',
   'member:remove',
@@ -46,6 +48,7 @@ const ADMIN_PERMISSIONS: readonly WorkspacePermission[] = [
   'project:update',
   'project:archive',
   'environment:manage',
+  'alert:manage',
   'api_key:manage',
   'member:invite',
   'member:remove',
