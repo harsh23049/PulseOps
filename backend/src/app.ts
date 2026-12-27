@@ -1,3 +1,4 @@
+import { checksRouter } from './modules/health-checks/checks.routes';
 import { incidentsRouter } from './modules/incidents/incidents.routes';
 import { alertsRouter } from './modules/alerts/alerts.routes';
 import cookieParser from 'cookie-parser';
@@ -66,6 +67,10 @@ export function createApp(): express.Application {
   app.use(
     '/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/alerts',
     alertsRouter,
+  );
+  app.use(
+    '/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/health-checks',
+    checksRouter,
   );
   app.use(notFoundHandler);
   app.use(errorHandler);

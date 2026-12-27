@@ -21,6 +21,15 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     ALERT_SCHEDULER_ENABLED: z.enum(['true', 'false']).optional(),
+    CHECK_SCHEDULER_ENABLED: z.enum(['true', 'false']).optional(),
+    CHECK_POLL_MS: z.coerce.number().int().min(250).max(60000).default(1000),
+    CHECK_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(25),
+    CHECK_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(6),
+    CHECK_TENANT_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+    CHECK_ENV_LIMIT: z.coerce.number().int().min(1).max(200).default(20),
+    CHECK_WORKSPACE_LIMIT: z.coerce.number().int().min(1).max(1000).default(100),
+    CHECK_MIN_INTERVAL_SECONDS: z.coerce.number().int().min(2).max(3600).default(30),
+    CHECK_MAX_TIMEOUT_MS: z.coerce.number().int().min(250).max(30000).default(10000),
     ALERT_POLL_MS: z.coerce.number().int().min(250).max(60000).default(1000),
     ALERT_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(25),
     ALERT_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(3),
@@ -89,6 +98,10 @@ if (!parsed.success) {
 
 export const env = {
   ...parsed.data,
+  CHECK_SCHEDULER_ENABLED:
+    parsed.data.CHECK_SCHEDULER_ENABLED === undefined
+      ? parsed.data.NODE_ENV !== 'test'
+      : parsed.data.CHECK_SCHEDULER_ENABLED === 'true',
   ALERT_SCHEDULER_ENABLED:
     parsed.data.ALERT_SCHEDULER_ENABLED === undefined
       ? parsed.data.NODE_ENV !== 'test'

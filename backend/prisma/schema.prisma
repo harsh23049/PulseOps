@@ -193,12 +193,13 @@ model Project {
 }
 
 model ProjectEnvironment {
-  alertRules AlertRule[]
-  id         String          @id @default(uuid()) @db.Uuid
-  projectId  String          @map("project_id") @db.Uuid
-  type       EnvironmentType
-  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  healthChecks HealthCheck[]
+  alertRules   AlertRule[]
+  id           String          @id @default(uuid()) @db.Uuid
+  projectId    String          @map("project_id") @db.Uuid
+  type         EnvironmentType
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   project         Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
   apiKeys         ProjectApiKey[]
@@ -358,6 +359,7 @@ model AlertEvaluation {
 }
 
 model AlertEvent {
+  paired                 Incident[]      @relation("AlertPair")
   timelineEntry          IncidentEvent?
   triggeredIncident      Incident?
   id                     String          @id @default(uuid()) @db.Uuid
@@ -371,6 +373,7 @@ model AlertEvent {
   notificationSuppressed Boolean
   createdAt              DateTime        @default(now()) @db.Timestamptz(3)
 
+  @@unique([id, ruleId])
   @@index([ruleId, scheduledAt])
   @@map("alert_events")
 }
@@ -388,10 +391,14 @@ enum IncidentSeverity {
 }
 
 enum IncidentSource {
+  HEALTH_CHECK
   ALERT_RULE
 }
 
 enum IncidentEventType {
+  CHECK_CHANGED
+  CHECK_DISABLED
+  CHECK_ARCHIVED
   CREATED
   BREACH
   REBREACH
@@ -407,34 +414,42 @@ enum IncidentEventType {
 }
 
 model Incident {
-  id               String            @id @default(uuid()) @db.Uuid
-  ruleId           String            @db.Uuid
-  rule             AlertRule         @relation(fields: [ruleId], references: [id], onDelete: Cascade)
-  triggerId        String            @unique @db.Uuid
-  trigger          AlertEvent        @relation(fields: [triggerId], references: [id], onDelete: Cascade)
-  title            String            @db.VarChar(150)
-  description      String?           @db.VarChar(500)
-  source           IncidentSource    @default(ALERT_RULE)
+  alertPair        AlertEvent?        @relation("AlertPair", fields: [triggerId, ruleId], references: [id, ruleId], onDelete: Cascade, onUpdate: NoAction, map: "incident_alert_pair")
+  checkPair        HealthCheckResult? @relation("CheckPair", fields: [healthTriggerId, healthCheckId], references: [id, checkId], onDelete: NoAction, onUpdate: NoAction, map: "incident_check_pair")
+  id               String             @id @default(uuid()) @db.Uuid
+  ruleId           String?            @db.Uuid
+  rule             AlertRule?         @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  triggerId        String?            @unique @db.Uuid
+  trigger          AlertEvent?        @relation(fields: [triggerId], references: [id], onDelete: Cascade)
+  title            String             @db.VarChar(150)
+  description      String?            @db.VarChar(500)
+  source           IncidentSource     @default(ALERT_RULE)
   severity         IncidentSeverity
-  status           IncidentStatus    @default(OPEN)
-  assigneeId       String?           @db.Uuid
-  assignee         WorkspaceMember?  @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
-  detectedAt       DateTime          @db.Timestamptz(3)
-  conditionActive  Boolean           @default(true)
-  acknowledgedAt   DateTime?         @db.Timestamptz(3)
-  acknowledgedById String?           @db.Uuid
-  acknowledgedBy   User?             @relation("AcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
-  recoveredAt      DateTime?         @db.Timestamptz(3)
-  resolvedAt       DateTime?         @db.Timestamptz(3)
-  resolvedById     String?           @db.Uuid
-  resolvedBy       User?             @relation("ResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
-  resolutionNotes  String?           @db.VarChar(2000)
-  version          Int               @default(1)
-  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
+  status           IncidentStatus     @default(OPEN)
+  assigneeId       String?            @db.Uuid
+  assignee         WorkspaceMember?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  detectedAt       DateTime           @db.Timestamptz(3)
+  conditionActive  Boolean            @default(true)
+  acknowledgedAt   DateTime?          @db.Timestamptz(3)
+  acknowledgedById String?            @db.Uuid
+  acknowledgedBy   User?              @relation("AcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  recoveredAt      DateTime?          @db.Timestamptz(3)
+  resolvedAt       DateTime?          @db.Timestamptz(3)
+  resolvedById     String?            @db.Uuid
+  resolvedBy       User?              @relation("ResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolutionNotes  String?            @db.VarChar(2000)
+  version          Int                @default(1)
+  createdAt        DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @db.Timestamptz(3)
   timeline         IncidentEvent[]
   comments         IncidentComment[]
 
+  healthCheckId   String?            @db.Uuid
+  healthCheck     HealthCheck?       @relation(fields: [healthCheckId], references: [id], onDelete: Restrict)
+  healthTriggerId String?            @unique @db.Uuid
+  healthTrigger   HealthCheckResult? @relation(fields: [healthTriggerId], references: [id], onDelete: Restrict)
+
+  @@index([healthCheckId, detectedAt])
   @@index([ruleId, detectedAt])
   @@index([status, severity, detectedAt])
   @@index([assigneeId, detectedAt])
@@ -443,18 +458,20 @@ model Incident {
 }
 
 model IncidentEvent {
-  id            String            @id @default(uuid()) @db.Uuid
-  sequence      Int               @unique @default(autoincrement())
-  incidentId    String            @db.Uuid
-  incident      Incident          @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  resultId      String?            @unique @db.Uuid
+  result        HealthCheckResult? @relation(fields: [resultId], references: [id], onDelete: Restrict)
+  id            String             @id @default(uuid()) @db.Uuid
+  sequence      Int                @unique @default(autoincrement())
+  incidentId    String             @db.Uuid
+  incident      Incident           @relation(fields: [incidentId], references: [id], onDelete: Cascade)
   type          IncidentEventType
-  actorId       String?           @db.Uuid
-  actor         User?             @relation(fields: [actorId], references: [id], onDelete: SetNull)
-  actorName     String?           @db.VarChar(120)
-  alertEventId  String?           @unique @db.Uuid
-  alertEvent    AlertEvent?       @relation(fields: [alertEventId], references: [id], onDelete: Cascade)
-  metadata      Json              @default("{}")
-  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  actorId       String?            @db.Uuid
+  actor         User?              @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorName     String?            @db.VarChar(120)
+  alertEventId  String?            @unique @db.Uuid
+  alertEvent    AlertEvent?        @relation(fields: [alertEventId], references: [id], onDelete: Cascade)
+  metadata      Json               @default("{}")
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
   notifications Notification[]
 
   @@index([incidentId, sequence])
@@ -473,4 +490,93 @@ model IncidentComment {
 
   @@index([incidentId, createdAt, id])
   @@map("incident_comments")
+}
+
+enum CheckState {
+  UNKNOWN
+  UP
+  DEGRADED
+  DOWN
+  BLOCKED
+  DISABLED
+}
+
+enum CheckFailure {
+  STATUS
+  DNS
+  CONNECTION
+  TLS
+  TIMEOUT
+  POLICY
+  RESPONSE_LIMIT
+}
+
+enum CheckMethod {
+  GET
+  HEAD
+}
+
+model HealthCheck {
+  id              String              @id @default(uuid()) @db.Uuid
+  environmentId   String              @db.Uuid
+  environment     ProjectEnvironment  @relation(fields: [environmentId], references: [id], onDelete: Restrict)
+  name            String              @db.VarChar(100)
+  description     String?             @db.VarChar(500)
+  url             String              @db.VarChar(2048)
+  method          CheckMethod
+  expectedStatus  Int
+  timeoutMs       Int
+  intervalSeconds Int
+  failureCount    Int
+  recoveryCount   Int
+  severity        IncidentSeverity
+  cooldownSeconds Int
+  enabled         Boolean
+  state           CheckState          @default(UNKNOWN)
+  active          Boolean             @default(false)
+  failures        Int                 @default(0)
+  successes       Int                 @default(0)
+  version         Int                 @default(1)
+  lastCheckedAt   DateTime?           @db.Timestamptz(3)
+  nextCheckAt     DateTime?           @db.Timestamptz(3)
+  notifyAfter     DateTime?           @db.Timestamptz(3)
+  leaseId         String?             @db.Uuid
+  leaseUntil      DateTime?           @db.Timestamptz(3)
+  createdAt       DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @db.Timestamptz(3)
+  archivedAt      DateTime?           @db.Timestamptz(3)
+  results         HealthCheckResult[]
+  incidents       Incident[]
+
+  @@index([environmentId, archivedAt])
+  @@index([nextCheckAt, id])
+  @@index([leaseUntil])
+  @@map("health_checks")
+}
+
+model HealthCheckResult {
+  paired                 Incident[]      @relation("CheckPair")
+  id                     String          @id @default(uuid()) @db.Uuid
+  checkId                String          @db.Uuid
+  check                  HealthCheck     @relation(fields: [checkId], references: [id], onDelete: Restrict)
+  version                Int
+  scheduledAt            DateTime        @db.Timestamptz(3)
+  executedAt             DateTime        @db.Timestamptz(3)
+  latencyMs              Float?
+  status                 Int?
+  success                Boolean
+  failure                CheckFailure?
+  state                  CheckState
+  transition             AlertEventType?
+  notificationSuppressed Boolean
+  intervalSeconds        Int
+  skipped                Int
+  expectedStatus         Int
+  timelineEntry          IncidentEvent?
+  triggeredIncident      Incident?
+
+  @@unique([checkId, version, scheduledAt])
+  @@unique([id, checkId])
+  @@index([checkId, executedAt])
+  @@map("health_check_results")
 }

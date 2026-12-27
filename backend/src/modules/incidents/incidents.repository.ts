@@ -3,27 +3,30 @@ import { prisma } from '../../infrastructure/database/prisma';
 import { AppError } from '../../utils/AppError';
 import type { Filters } from './incidents.validation';
 
-const include = {
-  rule: {
-    select: {
-      id: true,
-      name: true,
-      enabled: true,
-      archivedAt: true,
-      environment: {
-        select: {
-          id: true,
-          type: true,
-          project: { select: { id: true, name: true, workspaceId: true } },
-        },
+const source = {
+  select: {
+    id: true,
+    name: true,
+    enabled: true,
+    archivedAt: true,
+    environment: {
+      select: {
+        id: true,
+        type: true,
+        project: { select: { id: true, name: true, workspaceId: true } },
       },
     },
   },
+} as const;
+const include = {
+  rule: source,
+  healthCheck: source,
   assignee: { select: { id: true, user: { select: { name: true } } } },
 } satisfies Prisma.IncidentInclude;
 const missing = () => new AppError('Incident or filter not found', 404, 'INCIDENT_NOT_FOUND');
 function scope(workspaceId: string, id: string) {
-  return { id, rule: { environment: { project: { workspaceId } } } };
+  const relation = { environment: { project: { workspaceId } } };
+  return { id, OR: [{ rule: relation }, { healthCheck: relation }] };
 }
 export async function detail(
   workspaceId: string,
@@ -32,7 +35,7 @@ export async function detail(
 ) {
   const row = await db.incident.findFirst({
     where: scope(workspaceId, id),
-    include: { ...include, trigger: { include: { evaluation: true } } },
+    include: { ...include, healthTrigger: true, trigger: { include: { evaluation: true } } },
   });
   if (!row) throw missing();
   return row;
@@ -56,7 +59,7 @@ export async function list(workspaceId: string, q: Filters, summary: boolean) {
   )
     throw missing();
   const where = {
-    rule: { environment },
+    OR: [{ rule: { environment } }, { healthCheck: { environment } }],
     status,
     severity,
     assigneeId,
@@ -90,12 +93,9 @@ export async function list(workspaceId: string, q: Filters, summary: boolean) {
 export type History = 'comments' | 'timeline' | 'events';
 export async function history(workspaceId: string, id: string, kind: History, q: Page) {
   await detail(workspaceId, id);
-  const where = {
-    incidentId: id,
-    incident: scope(workspaceId, id),
-    ...(kind === 'events' ? { alertEventId: { not: null } } : {}),
-  };
+  const scoped = { incidentId: id, incident: scope(workspaceId, id) };
   if (kind === 'comments') {
+    const where = scoped;
     const [items, total] = await prisma.$transaction([
       prisma.incidentComment.findMany({
         where,
@@ -106,12 +106,21 @@ export async function history(workspaceId: string, id: string, kind: History, q:
     ]);
     return { ...q, items, total };
   }
+  const where = {
+    ...scoped,
+    ...(kind === 'events'
+      ? { OR: [{ alertEventId: { not: null } }, { resultId: { not: null } }] }
+      : {}),
+  };
   const [items, total] = await prisma.$transaction([
     prisma.incidentEvent.findMany({
       where,
       ...bounds(q),
       orderBy: { sequence: 'desc' },
-      include: { alertEvent: kind === 'events' ? { include: { evaluation: true } } : false },
+      include: {
+        result: kind === 'events',
+        alertEvent: kind === 'events' ? { include: { evaluation: true } } : false,
+      },
     }),
     prisma.incidentEvent.count({ where }),
   ]);

@@ -48,13 +48,13 @@ Defined in `backend/src/utils/apiResponse.ts` and `backend/src/middleware/errorH
 
 ## 4. Endpoint Groups (By Milestone)
 
-| Milestone                     | Route Prefix                                                                               | Purpose                                                     |
-| ----------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| Auth & Tenancy                | `/api/v1/auth`, `/api/v1/workspaces`, `/api/v1/workspaces/:workspaceId/projects`           | Registration, login, workspace & project CRUD               |
-| API Keys                      | `/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/api-keys` | Generate, list, rotate, and revoke project keys             |
-| Telemetry                     | `/api/v1/telemetry/ingest`                                                                 | Batch telemetry ingestion from `pulseops-node`              |
-| Monitoring                    | `/api/v1/workspaces/:workspaceId/projects/:projectId/monitoring/*`                         | Aggregated counts, error rates, p50/p95/p99 latency, errors |
-| [Alerts](alerts.md)           | `/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/alerts`   | Rules, evaluations and event history                        |
-| Health Checks (planned)       | `/api/v1/projects/:projectId/health-checks`                                                | Configure external uptime targets and view results          |
-| [Incidents](incidents.md)     | `/api/v1/workspaces/:workspaceId/incidents`                                                | Lifecycle, evidence, comments, timeline and summary         |
-| Knowledge Base & AI (planned) | `/api/v1/workspaces/:workspaceId/documents`, `/api/v1/incidents/:id/investigate`           | Runbook uploads (RAG) and Gemini incident investigation     |
+| Milestone                         | Route Prefix                                                                                    | Purpose                                                     |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Auth & Tenancy                    | `/api/v1/auth`, `/api/v1/workspaces`, `/api/v1/workspaces/:workspaceId/projects`                | Registration, login, workspace & project CRUD               |
+| API Keys                          | `/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/api-keys`      | Generate, list, rotate, and revoke project keys             |
+| Telemetry                         | `/api/v1/telemetry/ingest`                                                                      | Batch telemetry ingestion from `pulseops-node`              |
+| Monitoring                        | `/api/v1/workspaces/:workspaceId/projects/:projectId/monitoring/*`                              | Aggregated counts, error rates, p50/p95/p99 latency, errors |
+| [Alerts](alerts.md)               | `/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/alerts`        | Rules, evaluations and event history                        |
+| [Health checks](health-checks.md) | `/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/health-checks` | Configure external uptime targets and view results          |
+| [Incidents](incidents.md)         | `/api/v1/workspaces/:workspaceId/incidents`                                                     | Lifecycle, evidence, comments, timeline and summary         |
+| Knowledge Base & AI (planned)     | `/api/v1/workspaces/:workspaceId/documents`, `/api/v1/incidents/:id/investigate`                | Runbook uploads (RAG) and Gemini incident investigation     |

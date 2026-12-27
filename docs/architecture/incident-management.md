@@ -18,7 +18,11 @@ Reconfiguration, disable and archive reset monitoring without inventing a recove
 
 All current workspace members, including the actor, receive breach, repeat breach, severity change, recovery and resolution notices. Assignment goes only to the new assignee. No notice for acknowledgement, comments, unassignment or source resets. Cooldown suppresses only the corresponding breach notice. A unique event and user pair guards the inbox. Socket delivery runs after commit with a fresh membership and active session check. Only notification data goes to the authenticated user room. Clients refetch on connection and push. Background changes without a notice appear on the next incident query refresh (30 seconds in a visible tab). Reopen the inbox after a missed push.
 
-Fan-out cost grows with workspace size. Socket rooms remain process-local. No external delivery, retention jobs or distributed queue. Keep evidence until a retention policy handles its dependent history. A future queue can dispatch due claims to the same transactional evaluator. Phase 4 can add a typed health-check source with its own evidence foreign key, mutually exclusive source constraint and per-source uniqueness. ALERT_RULE is the only source today. No new environment settings.
+Fan-out cost grows with workspace size. Socket rooms remain process-local. No external delivery, retention jobs or distributed queue. Keep evidence until a retention policy handles its dependent history. A future queue can dispatch due claims to the same transactional evaluator.
+
+## Health check sources
+
+ALERT_RULE and HEALTH_CHECK share `applyTransition` in `incidents/detection.ts`. For [scheduled uptime monitoring](uptime-monitoring.md), the guarded check update owns the source row lock. The same transaction writes the observation and passes confirmed transitions to `recordCheck`. HealthTrigger evidence includes sanitized outcome, latency, status and version. Queries scope either source through its environment and project. A trigger cannot belong to a different rule or check. Check edits, disabling and archival record system entries for outstanding incidents without fabricating recovery. The same cooldown, assignment, acknowledgement and owner resolution policies apply to both sources.
 
 ## Verification
 

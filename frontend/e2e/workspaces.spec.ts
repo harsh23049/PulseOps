@@ -1,3 +1,4 @@
+import { verifyChecks } from './verifyChecks';
 import { verifyAlerts } from './verifyAlerts';
 import crypto from 'node:crypto';
 import { expect, test } from '@playwright/test';
@@ -15,7 +16,7 @@ test.describe('Workspace, Project & API Key Management E2E', () => {
   test('creates workspace, creates project, generates/rotates/revokes API key with one-time secret', async ({
     page,
   }) => {
-    test.setTimeout(110000);
+    test.setTimeout(190000);
     const owner = uniqueUser('ws-owner');
     const registration = page.waitForResponse(
       (r) => r.url().endsWith('/auth/register') && r.request().method() === 'POST',
@@ -62,6 +63,8 @@ test.describe('Workspace, Project & API Key Management E2E', () => {
     // Revoke active key
     await page.getByRole('button', { name: 'Revoke' }).first().click();
     await expect(page.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
+    await test.step('real scheduled HTTP probes drive uptime and incidents', () =>
+      verifyChecks(page, token));
   });
 
   test('renders read-only views for MEMBER role without project creation or API key controls', async ({

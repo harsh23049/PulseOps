@@ -55,7 +55,7 @@ function Pager({
   );
 }
 function Condition({ item: i }: { item: Incident }) {
-  const env = i.rule.environment;
+  const env = (i.healthCheck ?? i.rule!).environment;
   return (
     <div className="space-y-2 text-sm text-slate-400">
       <div className="flex flex-wrap gap-3 font-semibold">
@@ -165,7 +165,10 @@ function Overview({ path, members, workspaceId }: Props & { workspaceId: string 
           'Assignees',
           members.map((m) => [m.id, m.name]),
         )}
-        {select('source', 'Sources', [['ALERT_RULE', 'Alert rule']])}
+        {select('source', 'Sources', [
+          ['ALERT_RULE', 'Alert rule'],
+          ['HEALTH_CHECK', 'Health check'],
+        ])}
         {['from', 'to'].map((key) => (
           <label key={key} className="text-xs capitalize">
             {key}{' '}
@@ -232,6 +235,12 @@ function History({ path, title, members }: Props & { title: string }) {
                   <strong>{e.authorName}</strong>
                   <p className="whitespace-pre-wrap break-words">{e.body}</p>
                 </>
+              ) : e.result ? (
+                <p>
+                  {e.type} · {e.result.failure ?? 'Healthy'} · HTTP {e.result.status ?? '—'} ·{' '}
+                  {stamp(e.result.executedAt)}{' '}
+                  {e.result.notificationSuppressed && '· Notification suppressed'}
+                </p>
               ) : e.alertEvent ? (
                 <p>
                   {e.type} · {e.alertEvent.evaluation.metric} {e.alertEvent.evaluation.value} ·{' '}
@@ -259,7 +268,7 @@ function History({ path, title, members }: Props & { title: string }) {
   );
 }
 function Detail({ path, members, permissions }: Props & { permissions: WorkspacePermission[] }) {
-  const query = useIncidents<Incident & { trigger: Evidence }>(path);
+  const query = useIncidents<Incident & { trigger: Evidence | null }>(path);
   const cache = useQueryClient();
   const [comment, setComment] = useState('');
   const [notes, setNotes] = useState('');
@@ -274,7 +283,8 @@ function Detail({ path, members, permissions }: Props & { permissions: Workspace
   if (query.error) return <Failure error={query.error} />;
   if (!query.data) return <p>Loading incident…</p>;
   const i = query.data,
-    e = i.trigger.evaluation;
+    source = i.healthCheck ?? i.rule!,
+    e = i.trigger?.evaluation;
   const change = (name: string, data: object = {}) =>
     action.mutate({ name, body: { version: i.version, ...data } });
   return (
@@ -285,14 +295,25 @@ function Detail({ path, members, permissions }: Props & { permissions: Workspace
         <p>{i.description}</p>
         <Condition item={i} />
         <p>
-          Alert rule · {i.rule.name}{' '}
-          {i.rule.archivedAt ? '(archived)' : !i.rule.enabled ? '(disabled)' : ''}
+          {i.healthCheck ? 'Health check' : 'Alert rule'} · {source.name}{' '}
+          {source.archivedAt ? '(archived)' : !source.enabled ? '(disabled)' : ''}
         </p>
         <div className="rounded-lg bg-slate-950 p-4 text-sm">
-          {e.metric} {e.operator} {e.threshold} · Observed {e.value} across {e.samples} requests
-          <p className="text-slate-400">
-            {stamp(e.windowStart)} – {stamp(e.scheduledAt)}
-          </p>
+          {i.healthTrigger && (
+            <p>
+              {i.healthTrigger.failure} · Expected HTTP {i.healthTrigger.expectedStatus} · Observed{' '}
+              {i.healthTrigger.status ?? 'no response'} ·{' '}
+              {i.healthTrigger.latencyMs?.toFixed(1) ?? '—'} ms
+            </p>
+          )}
+          {e && (
+            <>
+              {e.metric} {e.operator} {e.threshold} · Observed {e.value} across {e.samples} requests
+              <p className="text-slate-400">
+                {stamp(e.windowStart)} – {stamp(e.scheduledAt)}
+              </p>
+            </>
+          )}
         </div>
         {i.acknowledgedAt && <p>Acknowledged {stamp(i.acknowledgedAt)}</p>}
         {i.resolvedAt ? (
@@ -385,7 +406,11 @@ function Detail({ path, members, permissions }: Props & { permissions: Workspace
             </div>
           )}
           <History title="Comments" members={members} path={path + '/comments'} />
-          <History title="Related alerts" members={members} path={path + '/events'} />
+          <History
+            title={i.healthCheck ? 'Related observations' : 'Related alerts'}
+            members={members}
+            path={path + '/events'}
+          />
         </div>
         <History title="Timeline" members={members} path={path + '/timeline'} />
       </div>

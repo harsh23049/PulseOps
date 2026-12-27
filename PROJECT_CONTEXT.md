@@ -2,9 +2,15 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Delivery Phase 4 — Scheduled Health Checks and Uptime Monitoring
+
+The modular backend runs environment-scoped GET and HEAD checks through a PostgreSQL lease scheduler and a DNS-pinned direct HTTP client. Confirmed downtime and recovery share the incident workflow and durable notifications. The React project view includes check management, recent observations, latency charts, observed availability, coverage and incident links. See the [health check API](docs/api/health-checks.md) and [uptime architecture](docs/architecture/uptime-monitoring.md).
+
+Local `npm run verify` passed 175 tests (10 SDK, 151 backend and 14 Playwright), up from 111. All four builds and typechecks passed with clean ESLint. Both databases have nine migrations. The controlled HTTP fixture exercised 200, 503 and timeout behavior, manual resolution and a second suppressed breach. Tests use pulseops_test and the fixture entry point is outside the production build. Production still requires network egress enforcement, capacity planning, retention and frontend bundle optimization. Phase 5 covers Redis, BullMQ and scalability.
+
 ## Delivery Phase 3 — Incident Management
 
-The backend commits confirmed alert transitions, incident state, timeline and inbox together. Recovery and manual resolution are independent. React supports filtered incidents, evidence, assignment, severity, acknowledgement, comments and owner resolution. See [processing and historical policy](docs/architecture/incident-management.md) and [API and RBAC](docs/api/incidents.md). Scheduled health checks are next. Socket delivery remains local to one process.
+The backend commits confirmed alert transitions, incident state, timeline and inbox together. Recovery and manual resolution are independent. React supports filtered incidents, evidence, assignment, severity, acknowledgement, comments and owner resolution. See [processing and historical policy](docs/architecture/incident-management.md) and [API and RBAC](docs/api/incidents.md). Scheduled checks followed in Phase 4. Socket delivery remains local to one process.
 
 Local `npm run verify` passed 111 tests (10 SDK, 87 backend, 14 Playwright), up from 97. Four builds and typechecks passed with clean ESLint. Vite still warns about the large application chunk. Prisma validated and all eight migrations were current on both databases. The compiled demo produced BREACH, RECOVERY and a suppressed BREACH. PostgreSQL confirmed two incidents, four inbox entries, one comment and revoked test keys. The browser test limits permissions in a separate UI assertion. Backend integration tests use real roles.
 
@@ -44,7 +50,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 1. Developers register/sign in, create workspaces and projects, and generate environment-scoped API keys (`DEVELOPMENT`, `STAGING`, `PRODUCTION`).
 2. Customer Node.js/Express applications install `pulseops-node` and stream sanitized HTTP telemetry asynchronously without blocking or crashing the host app.
 3. PulseOps ingests, deduplicates, and aggregates telemetry into real metrics (request volume, 5xx error rate, avg/p50/p95/p99 latency, endpoint performance, recent errors).
-4. Future phases add uptime health checks and a Python/FastAPI Gemini + Qdrant RAG assistant to investigate incidents using telemetry and uploaded runbooks.
+4. Teams configure scheduled health checks and investigate incidents. Future phases add a Python/FastAPI Gemini + Qdrant RAG assistant to investigate incidents using telemetry and uploaded runbooks.
 
 ## 2. Current Implementation Status
 
@@ -73,7 +79,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 
 ### Scaffolded / Planned (Not Yet Implemented)
 
-- **Backend empty module folders:** `health-checks/`, `knowledge-base/`, `ai-investigation/`, `users/` (only `.gitkeep` or unimplemented), plus `infrastructure/redis/`, `email/`, `storage/`.
+- **Backend empty module folders:** `knowledge-base/`, `ai-investigation/`, `users/` (only `.gitkeep` or unimplemented), plus `infrastructure/redis/`, `email/`, `storage/`.
 - **Frontend empty module folders:** `knowledge-base/`, `ai-investigation/`.
 - **AI Service (`ai-service/app/`):** Only `main.py` (`/health`) and `config.py` are implemented; `agents/`, `rag/`, `tools/`, `guardrails/`, `services/` are `.gitkeep` placeholders.
 
@@ -87,7 +93,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 
 ## 4. Database Design (`backend/prisma/schema.prisma`)
 
-Applied migrations (8 total, synced on `pulseops` and `pulseops_test`):
+Applied migrations (9 total, synced on `pulseops` and `pulseops_test`):
 
 1. `20261207085557_init_core_tenant_and_environment_api_keys`: `User`, `Workspace`, `WorkspaceMember`, `Project`, `ProjectEnvironment`, `ProjectApiKey`.
 2. `20261207110106_add_auth_oauth_and_sessions`: `OAuthAccount`, `UserSession`, nullable `User.passwordHash`.
@@ -98,6 +104,7 @@ Applied migrations (8 total, synced on `pulseops` and `pulseops_test`):
 
 7. `20261227112624_environment_alerts` adds AlertRule, AlertEvaluation and AlertEvent.
 8. `20261227120000_incident_lifecycle` adds Incident, IncidentEvent, IncidentComment and notification links.
+9. `20261227133000_health_checks` adds HealthCheck, HealthCheckResult and constrained incident source and evidence links.
 
 ## 5. Important Files & Responsibilities
 

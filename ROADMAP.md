@@ -8,8 +8,9 @@ Development roadmap for **PulseOps**, tracking completed milestones and upcoming
 2. **Phase 1 — Core Hardening (completed).** Completed-response telemetry, conservative SDK sanitization, bounded replay and close, monitoring window bounds, database readiness, session-bound sockets, safer key disclosure, visible-tab polling and initial CI. Local suites passed 10 SDK, 53 backend and 14 browser tests. No schema changes.
 3. **Phase 2 — Alert Rules and Detection Engine (completed).** Environment-scoped configuration, six metrics, persisted schedules, breach and recovery streaks, cooldown flags and history UI. See [design and verification](docs/architecture/alert-engine.md).
 4. **Phase 3 — Incident Management (completed).** Transactional breach handling, manual resolution, assignments, investigation notes, timeline, scoped inbox and React workflows. See [incident management](docs/architecture/incident-management.md).
-5. **Phase 4 — Scheduled Health Checks and Uptime Monitoring (next).** Add a typed health-check source and scheduled probes.
-6. **Later work.** Knowledge base and investigation tools. Distributed coordination remains deferred to Phase 5. Plan retention, Google linking UI, live provider verification, bundle optimization and deployment separately.
+5. **Phase 4 — Scheduled Health Checks and Uptime Monitoring (completed).** [Secure HTTP probes](docs/architecture/uptime-monitoring.md), durable leases, observed availability, typed incident sources and the project uptime panel.
+6. **Phase 5 — Redis, BullMQ and Scalability (next).** Preserve the current lease, evidence, security and incident guarantees during distributed dispatch.
+7. **Later work.** Knowledge base and investigation tools. Plan retention, Google linking UI, live provider verification, bundle optimization and deployment separately.
 
 ## Original development phases
 
@@ -20,7 +21,7 @@ The original numbering below preserves historical references. Use the delivery s
 - **Phase 2 — Frontend Auth & Google OAuth:** In-memory JWT, cross-tab refresh coordination, Google OAuth 2.0 + PKCE, Playwright E2E. _(Completed)_
 - **Phase 3 — Workspaces, RBAC, Projects & Notifications:** Role permissions (`OWNER`/`ADMIN`/`MEMBER`), environment API keys, invitations, persistent notifications, Socket.IO auth & revocation. _(Completed)_
 - **Phase 4 — Node.js SDK & Telemetry Pipeline:** `pulseops-node` SDK, `TelemetryEvent` schema, `POST /api/v1/telemetry/ingest`, SQL monitoring aggregations, Recharts dashboard, `demo-customer-app`. _(Completed)_
-- **Phase 5 — Health Checks, Alert Rules & Incident Management:** Scheduled uptime checks, threshold/anomaly alert rules, incident lifecycle (`OPEN` -> `ACKNOWLEDGED` -> `RESOLVED`), comments/timeline, real-time Socket.IO incident updates. _(Threshold rules and incident management delivered. Uptime checks pending.)_
+- **Phase 5 — Health Checks, Alert Rules & Incident Management:** Scheduled uptime checks, threshold/anomaly alert rules, incident lifecycle (`OPEN` -> `ACKNOWLEDGED` -> `RESOLVED`), comments/timeline, real-time Socket.IO incident updates. _(Threshold rules, incidents and scheduled uptime checks delivered. Anomaly detection remains deferred.)_
 - **Phase 6 — Knowledge Base (RAG) & AI Investigation Service:** Document upload/chunking, Qdrant vector indexing, FastAPI + Gemini investigation agent with telemetry/runbook tools and guardrails. _(Pending)_
 - **Phase 7 — Production Hardening & Deployment:** Redis-backed rate limiting/queues, telemetry retention/TTL cleanup, CI/CD (`.github/workflows/`), bundle code-splitting. _(Pending)_
 
@@ -35,18 +36,20 @@ The original numbering below preserves historical references. Use the delivery s
 7. Node.js SDK (`pulseops-node`) & End-to-End Telemetry Pipeline (commits `4c02b85` through `2aeff47`).
 8. Alert Rules and Incident Management (Backend + Frontend).
 
+9. Scheduled HTTP checks, uptime analytics and incident integration.
+
 ## Remaining Milestones
 
-1. **External Health Checks & Background Job Scheduler**
+1. **Redis, BullMQ and Scalability**
 2. **Knowledge Base Runbook Upload & Qdrant RAG Pipeline (`backend` + `ai-service`)**
 3. **AI Incident Investigation Assistant (FastAPI + Gemini)**
 4. **Production Hardening (Redis, Telemetry Retention Jobs, CI/CD)**
 
 ## Acceptance Criteria for Upcoming Features
 
-### Delivery Phase 4
+### Delivery Phase 5
 
-- Scheduled probes capture availability and latency with tenant isolation. Health-check transitions reuse the incident lifecycle while retaining their own evidence.
+- Coordinate work across instances while preserving tenant quotas, stale-worker rejection and exactly one committed result per scheduled identity.
 
 ### Phase 6 (Knowledge Base & AI Investigation)
 

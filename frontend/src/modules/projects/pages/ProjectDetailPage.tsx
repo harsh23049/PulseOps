@@ -1,3 +1,4 @@
+import { HealthChecks } from '../../health-checks/HealthChecks';
 import { AlertRules } from '../../alerts/AlertRules';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -207,6 +208,15 @@ function ProjectView({ workspaceId, projectId }: { workspaceId: string; projectI
             onSelectEnvId={selectEnvironment}
           />
 
+          {selectedEnvId && (
+            <HealthChecks
+              key={'checks' + selectedEnvId}
+              environmentId={selectedEnvId}
+              workspaceId={workspaceId}
+              projectId={projectId}
+              manage={!!wsQuery.data?.permissions.includes('check:manage')}
+            />
+          )}
           {selectedEnvId && (
             <AlertRules
               key={selectedEnvId}

@@ -16,12 +16,23 @@ export type Incident = {
   resolutionNotes: string | null;
   assigneeId: string | null;
   assignee: { user: { name: string } } | null;
-  rule: {
-    name: string;
-    archivedAt: string | null;
-    enabled: boolean;
-    environment: { type: string; project: { name: string } };
-  };
+  rule: Source | null;
+  healthCheck: Source | null;
+  healthTrigger: CheckResult | null;
+};
+type CheckResult = {
+  failure: string | null;
+  status: number | null;
+  latencyMs: number | null;
+  executedAt: string;
+  notificationSuppressed: boolean;
+  expectedStatus: number;
+};
+type Source = {
+  name: string;
+  archivedAt: string | null;
+  enabled: boolean;
+  environment: { type: string; project: { name: string } };
 };
 export type Evidence = {
   type: string;
@@ -43,6 +54,7 @@ export type Entry = { id: string; createdAt: string } & (
       actorName: string | null;
       metadata: { severity?: string; previous?: string; assigneeId?: string; reason?: string };
       alertEvent?: Evidence;
+      result?: CheckResult;
     }
 );
 export type Collection<T> = { items: T[]; total: number; limit: number };

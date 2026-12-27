@@ -15,17 +15,20 @@ erDiagram
 
     Project ||--o{ ProjectApiKey : "authenticates via"
     Project ||--o{ TelemetryEvent : "records"
-    Project ||--o{ HealthCheck : "monitored by"
+    ProjectEnvironment ||--o{ HealthCheck : "monitored by"
     Project ||--o{ ProjectEnvironment : "contains"
     ProjectEnvironment ||--o{ AlertRule : "configured with"
     AlertRule ||--o{ AlertEvaluation : "records"
     AlertEvaluation ||--o| AlertEvent : "transitions"
-    AlertRule ||--o{ Incident : "owns"
+    AlertRule |o--o{ Incident : "owns"
     AlertEvent |o--o| IncidentEvent : "linked transition"
     IncidentEvent |o--o{ Notification : "notifies"
 
     HealthCheck ||--o{ HealthCheckResult : "produces"
-    AlertEvent ||--o| Incident : "triggers"
+    HealthCheck |o--o{ Incident : "owns"
+    HealthCheckResult |o--o| Incident : "triggers"
+    HealthCheckResult |o--o| IncidentEvent : "linked observation"
+    AlertEvent |o--o| Incident : "triggers"
 
     Incident ||--o{ IncidentComment : "has"
     Incident ||--o{ IncidentEvent : "logs"
@@ -63,3 +66,9 @@ erDiagram
 ## Incident persistence
 
 Migration `20261227120000_incident_lifecycle` normalizes ownership through AlertRule → ProjectEnvironment → Project → Workspace. A partial unique index on ruleId excludes RESOLVED rows. A check requires resolvedAt exactly when resolved. Unique triggerId links the first AlertEvent. IncidentEvent.alertEventId links each processed transition once. Comments and events snapshot display names alongside nullable user references. Assignees reference WorkspaceMember. Notification links to the recipient membership and uniquely pairs incidentEventId with userId. See [incident management](incident-management.md).
+
+## Health checks and typed incident sources
+
+Migration `20261227133000_health_checks` adds HealthCheck (environment, versioned configuration, due time, lease, streaks and cooldown) and HealthCheckResult (check, version, scheduled and execution times, expected and observed status, elapsed milliseconds, outcome, state, transition, skipped slots and notification suppression). Indexes cover due work, leases, environment and chronological history. The unique slot key is checkId, version and scheduledAt.
+
+The source constraint requires exactly the matching pair of alert or check foreign keys. Composite foreign keys verify each trigger belongs to its source. A second partial unique index prevents multiple unresolved incidents per health check. A unique resultId on IncidentEvent links transition evidence. Historical alert rows retain their identifiers, references, comments and inbox records. See [uptime monitoring](uptime-monitoring.md).
