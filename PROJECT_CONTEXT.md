@@ -2,11 +2,17 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Delivery Phase 3 — Incident Management
+
+The backend commits confirmed alert transitions, incident state, timeline and inbox together. Recovery and manual resolution are independent. React supports filtered incidents, evidence, assignment, severity, acknowledgement, comments and owner resolution. See [processing and historical policy](docs/architecture/incident-management.md) and [API and RBAC](docs/api/incidents.md). Scheduled health checks are next. Socket delivery remains local to one process.
+
+Local `npm run verify` passed 111 tests (10 SDK, 87 backend, 14 Playwright), up from 97. Four builds and typechecks passed with clean ESLint. Vite still warns about the large application chunk. Prisma validated and all eight migrations were current on both databases. The compiled demo produced BREACH, RECOVERY and a suppressed BREACH. PostgreSQL confirmed two incidents, four inbox entries, one comment and revoked test keys. The browser test limits permissions in a separate UI assertion. Backend integration tests use real roles.
+
 ## Delivery Phase 2 — Alert Rules and Detection Engine
 
 Environment-scoped [rules and history](docs/api/alerts.md) now run in the modular backend. Owners and admins manage rules, members can read them. The project view follows the selected environment. The [engine](docs/architecture/alert-engine.md) shares monitoring aggregates and persists versioned evaluations and durable transition events in PostgreSQL. Active breaches survive missing data. Cooldown marks notification eligibility without losing transitions.
 
-Local npm run verify passed 97 tests (10 SDK, 73 backend and 14 Playwright). The browser test uses the compiled demo and a rotated temporary key for normal, firing, sustained firing, recovery and a new breach. Database inspection confirmed BREACH, RECOVERY, BREACH with the second breach notification suppressed, and both test keys revoked. The next milestone is Phase 3 incident management. No incident or external notification consumer is implemented.
+Local npm run verify passed 97 tests (10 SDK, 73 backend and 14 Playwright). The browser test uses the compiled demo and a rotated temporary key for normal, firing, sustained firing, recovery and a new breach. Database inspection confirmed BREACH, RECOVERY, BREACH with the second breach notification suppressed, and both test keys revoked. Phase 3 subsequently added the in-app incident consumer.
 
 ## Delivery Phase 1 — Core Hardening
 
@@ -38,7 +44,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 1. Developers register/sign in, create workspaces and projects, and generate environment-scoped API keys (`DEVELOPMENT`, `STAGING`, `PRODUCTION`).
 2. Customer Node.js/Express applications install `pulseops-node` and stream sanitized HTTP telemetry asynchronously without blocking or crashing the host app.
 3. PulseOps ingests, deduplicates, and aggregates telemetry into real metrics (request volume, 5xx error rate, avg/p50/p95/p99 latency, endpoint performance, recent errors).
-4. Future phases add uptime health checks, incident lifecycle management with real-time updates, and a Python/FastAPI Gemini + Qdrant RAG assistant to investigate incidents using telemetry and uploaded runbooks.
+4. Future phases add uptime health checks and a Python/FastAPI Gemini + Qdrant RAG assistant to investigate incidents using telemetry and uploaded runbooks.
 
 ## 2. Current Implementation Status
 
@@ -67,21 +73,21 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 
 ### Scaffolded / Planned (Not Yet Implemented)
 
-- **Backend empty module folders:** `health-checks/`, `incidents/`, `knowledge-base/`, `ai-investigation/`, `users/` (only `.gitkeep` or unimplemented), plus `infrastructure/redis/`, `email/`, `storage/`.
-- **Frontend empty module folders:** `incidents/`, `knowledge-base/`, `ai-investigation/`.
+- **Backend empty module folders:** `health-checks/`, `knowledge-base/`, `ai-investigation/`, `users/` (only `.gitkeep` or unimplemented), plus `infrastructure/redis/`, `email/`, `storage/`.
+- **Frontend empty module folders:** `knowledge-base/`, `ai-investigation/`.
 - **AI Service (`ai-service/app/`):** Only `main.py` (`/health`) and `config.py` are implemented; `agents/`, `rag/`, `tools/`, `guardrails/`, `services/` are `.gitkeep` placeholders.
 
 ## 3. Key Architectural Decisions & Reasoning
 
 1. **Environment-level API keys (`ProjectEnvironment -> ProjectApiKey`):** Telemetry and keys belong to a specific environment (`DEVELOPMENT` / `STAGING` / `PRODUCTION`) rather than a single enum on `Project`, preventing staging/dev traffic from polluting production metrics.
-2. **Soft-archiving (`archivedAt`) on `Workspace` and `Project`:** Preserves historical telemetry and future incident records instead of cascading deletes, while `verifyProjectApiKey` and `authorizeWorkspace` block archived tenants.
+2. **Soft-archiving (`archivedAt`) on `Workspace` and `Project`:** Preserves historical telemetry and incident records instead of cascading deletes, while `verifyProjectApiKey` and `authorizeWorkspace` block archived tenants.
 3. **All-or-nothing batch validation + `skipDuplicates`:** Invalid batches return `400` so malformed telemetry never silently succeeds; duplicate `eventId`s within an environment are safely ignored via `@@unique([environmentId, eventId])`.
 4. **Error classification policy:** HTTP `500..599` status codes are classified as server errors (`failedRequests`).
 5. **SQL percentile aggregation:** Latency averages and `p50`/`p95`/`p99` are computed directly in PostgreSQL (`AVG`, `PERCENTILE_CONT`) from raw `telemetry_events` rows rather than averaging pre-aggregated averages.
 
 ## 4. Database Design (`backend/prisma/schema.prisma`)
 
-Applied migrations (7 total, synced on `pulseops` and `pulseops_test`):
+Applied migrations (8 total, synced on `pulseops` and `pulseops_test`):
 
 1. `20261207085557_init_core_tenant_and_environment_api_keys`: `User`, `Workspace`, `WorkspaceMember`, `Project`, `ProjectEnvironment`, `ProjectApiKey`.
 2. `20261207110106_add_auth_oauth_and_sessions`: `OAuthAccount`, `UserSession`, nullable `User.passwordHash`.
@@ -91,6 +97,7 @@ Applied migrations (7 total, synced on `pulseops` and `pulseops_test`):
 6. `20261209175900_add_telemetry_events`: `TelemetryEvent` with `@@unique([environmentId, eventId])` and 5 query indexes.
 
 7. `20261227112624_environment_alerts` adds AlertRule, AlertEvaluation and AlertEvent.
+8. `20261227120000_incident_lifecycle` adds Incident, IncidentEvent, IncidentComment and notification links.
 
 ## 5. Important Files & Responsibilities
 

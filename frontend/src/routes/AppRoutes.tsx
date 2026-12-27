@@ -1,3 +1,4 @@
+import { IncidentsPage } from '../modules/incidents/IncidentsPage';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from '../modules/auth/components/ProtectedRoute';
 import { PublicOnlyRoute } from '../modules/auth/components/PublicOnlyRoute';
@@ -21,6 +22,7 @@ export function AppRoutes() {
       </Route>
 
       <Route element={<ProtectedRoute />}>
+        <Route path="/workspaces/:workspaceId/incidents/:incidentId?" element={<IncidentsPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/workspaces/:workspaceId/projects" element={<WorkspaceProjectsPage />} />
         <Route

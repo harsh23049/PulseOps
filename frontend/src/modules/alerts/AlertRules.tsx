@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../lib/axios';
@@ -49,6 +50,7 @@ type Evaluation = Condition & {
   state: string;
 };
 type AlertEvent = {
+  timelineEntry: { incidentId: string } | null;
   id: string;
   type: string;
   notificationSuppressed: boolean;
@@ -223,6 +225,15 @@ function History({
                 {stamp(e.scheduledAt)} · <strong>{'type' in item ? item.type : e.outcome}</strong> ·{' '}
                 {e.state} · v{e.version} · {condition(e)} · measured {e.value ?? '—'} ({e.samples}{' '}
                 requests)
+                {'timelineEntry' in item && item.timelineEntry && (
+                  <Link
+                    className="text-emerald-300"
+                    to={path.split('/projects/')[0] + '/incidents/' + item.timelineEntry.incidentId}
+                  >
+                    {' '}
+                    View incident{' '}
+                  </Link>
+                )}
                 {'notificationSuppressed' in item && item.notificationSuppressed
                   ? ' · notification suppressed'
                   : ''}

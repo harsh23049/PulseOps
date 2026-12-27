@@ -20,13 +20,15 @@ erDiagram
     ProjectEnvironment ||--o{ AlertRule : "configured with"
     AlertRule ||--o{ AlertEvaluation : "records"
     AlertEvaluation ||--o| AlertEvent : "transitions"
-    Project ||--o{ Incident : "experiences"
+    AlertRule ||--o{ Incident : "owns"
+    AlertEvent |o--o| IncidentEvent : "linked transition"
+    IncidentEvent |o--o{ Notification : "notifies"
 
     HealthCheck ||--o{ HealthCheckResult : "produces"
-    AlertEvent ||--o| Incident : "planned integration"
+    AlertEvent ||--o| Incident : "triggers"
 
     Incident ||--o{ IncidentComment : "has"
-    Incident ||--o{ IncidentTimeline : "logs"
+    Incident ||--o{ IncidentEvent : "logs"
     Incident ||--o{ AiInvestigation : "analyzed by"
 
     KnowledgeDocument ||--o{ DocumentChunk : "split into"
@@ -45,15 +47,19 @@ erDiagram
 | `HealthCheck`       | External uptime check config             | Target URL, interval, timeout, failure threshold                                              |
 | `HealthCheckResult` | Outcome of a health-check ping           | Availability, HTTP status, response time, error/timeout flag                                  |
 | `AlertRule`         | [Environment detection](alert-engine.md) | Versioned schedule, evaluations and transition events                                         |
-| `Incident`          | Tracked service degradation              | Lifecycle: `OPEN -> ACKNOWLEDGED -> INVESTIGATING -> RESOLVED`                                |
+| `Incident`          | Tracked service degradation              | OPEN may be acknowledged or resolved. ACKNOWLEDGED may be resolved.                           |
 | `IncidentComment`   | Developer investigation notes            | Linked to `Incident` and `User`                                                               |
-| `IncidentTimeline`  | Audit log of incident events             | Tracks creation, status changes, and AI investigations                                        |
+| `IncidentEvent`     | Audit log of incident events             | Tracks system transitions and user actions                                                    |
 | `KnowledgeDocument` | Uploaded workspace doc (PDF/TXT/MD)      | Belongs to `Workspace`; tracks indexing status (`PENDING`, `PROCESSING`, `READY`, `FAILED`)   |
 | `DocumentChunk`     | Chunk metadata for RAG                   | References Qdrant point IDs and `workspaceId`                                                 |
 | `AiInvestigation`   | Saved Gemini analysis                    | Linked to `Incident`; stores prompt, retrieved evidence summary, and response                 |
 
 ## 3. Indexing & Retention Strategy
 
-- **Telemetry Indexes:** Composite indexes on `(projectId, timestamp DESC)`, `(projectId, route, timestamp DESC)`, and `(projectId, statusCode, timestamp DESC)` to keep dashboard queries fast.
+- **Telemetry Indexes:** Descending timestamp indexes cover environment, project and environment, workspace, and per-environment route or status code.
 - **p95 Latency:** Computed in PostgreSQL using `PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY duration_ms)`.
-- **Retention Policy:** Raw `TelemetryEvent` rows are retained for **7–14 days** in the MVP, enforced by a scheduled cleanup job to prevent unbounded table growth.
+- **Retention Policy:** Raw telemetry and incident history currently have no automatic cleanup.
+
+## Incident persistence
+
+Migration `20261227120000_incident_lifecycle` normalizes ownership through AlertRule → ProjectEnvironment → Project → Workspace. A partial unique index on ruleId excludes RESOLVED rows. A check requires resolvedAt exactly when resolved. Unique triggerId links the first AlertEvent. IncidentEvent.alertEventId links each processed transition once. Comments and events snapshot display names alongside nullable user references. Assignees reference WorkspaceMember. Notification links to the recipient membership and uniquely pairs incidentEventId with userId. See [incident management](incident-management.md).

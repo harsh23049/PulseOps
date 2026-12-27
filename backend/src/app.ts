@@ -1,3 +1,4 @@
+import { incidentsRouter } from './modules/incidents/incidents.routes';
 import { alertsRouter } from './modules/alerts/alerts.routes';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -51,6 +52,7 @@ export function createApp(): express.Application {
   });
 
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/workspaces/:workspaceId/incidents', incidentsRouter);
   app.use('/api/v1/notifications', notificationsRouter);
   app.use('/api/v1/invitations', invitationsRouter);
   app.use('/api/v1/workspaces', workspacesRouter);

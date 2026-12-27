@@ -28,24 +28,37 @@ export async function changeRule(params: RuleParams, input: unknown, archive = f
   if (version !== rule.version) throw conflict;
   const config = ruleConfig.parse({ ...configFromRule.parse(rule), ...changes });
   // Config changes invalidate scheduled work and start a fresh detection sequence.
-  const updated = await prisma.alertRule.updateManyAndReturn({
-    where: { id: rule.id, environmentId: rule.environmentId, version, archivedAt: null },
-    data: {
-      ...config,
-      version: { increment: 1 },
-      state: 'NORMAL',
-      active: false,
-      breaches: 0,
-      recoveries: 0,
-      lastEvaluatedAt: null,
-      lastValue: null,
-      notifyAfter: null,
-      nextEvaluationAt: config.enabled
-        ? new Date(Date.now() + config.frequencySeconds * 1000)
-        : null,
-      archivedAt: archive ? new Date() : null,
-    },
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.alertRule.updateManyAndReturn({
+      where: { id: rule.id, environmentId: rule.environmentId, version, archivedAt: null },
+      data: {
+        ...config,
+        version: { increment: 1 },
+        state: 'NORMAL',
+        active: false,
+        breaches: 0,
+        recoveries: 0,
+        lastEvaluatedAt: null,
+        lastValue: null,
+        notifyAfter: null,
+        nextEvaluationAt: config.enabled
+          ? new Date(Date.now() + config.frequencySeconds * 1000)
+          : null,
+        archivedAt: archive ? new Date() : null,
+      },
+    });
+    if (!updated[0]) throw conflict;
+    const affected = await tx.incident.updateManyAndReturn({
+      where: { ruleId: rule.id, OR: [{ status: { not: 'RESOLVED' } }, { conditionActive: true }] },
+      data: { conditionActive: false, version: { increment: 1 } },
+    });
+    await tx.incidentEvent.createMany({
+      data: affected.map((i) => ({
+        incidentId: i.id,
+        type: archive ? 'RULE_ARCHIVED' : config.enabled ? 'RULE_CHANGED' : 'RULE_DISABLED',
+        metadata: { version: version + 1 },
+      })),
+    });
+    return updated[0];
   });
-  if (!updated[0]) throw conflict;
-  return updated[0];
 }

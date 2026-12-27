@@ -27,18 +27,23 @@ enum InvitationStatus {
 }
 
 enum NotificationType {
+  INCIDENT
   WORKSPACE_INVITATION
   SYSTEM
 }
 
 model User {
-  id            String   @id @default(uuid()) @db.Uuid
-  name          String   @db.VarChar(120)
-  email         String   @unique @db.VarChar(255)
-  passwordHash  String?  @map("password_hash")
-  emailVerified Boolean  @default(false) @map("email_verified")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  acknowledgements Incident[]        @relation("AcknowledgedBy")
+  resolutions      Incident[]        @relation("ResolvedBy")
+  incidentEvents   IncidentEvent[]
+  comments         IncidentComment[]
+  id               String            @id @default(uuid()) @db.Uuid
+  name             String            @db.VarChar(120)
+  email            String            @unique @db.VarChar(255)
+  passwordHash     String?           @map("password_hash")
+  emailVerified    Boolean           @default(false) @map("email_verified")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships         WorkspaceMember[]
   oauthAccounts       OAuthAccount[]
@@ -126,31 +131,39 @@ model WorkspaceInvitation {
 }
 
 model Notification {
-  id           String           @id @default(uuid()) @db.Uuid
-  userId       String           @map("user_id") @db.Uuid
-  type         NotificationType
-  title        String           @db.VarChar(200)
-  message      String           @db.VarChar(500)
-  metadata     Json             @default("{}")
-  invitationId String?          @map("invitation_id") @db.Uuid
-  readAt       DateTime?        @map("read_at") @db.Timestamptz(3)
-  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  incidentEventId   String?          @db.Uuid
+  incidentEvent     IncidentEvent?   @relation(fields: [incidentEventId], references: [id], onDelete: Cascade)
+  recipientMemberId String?          @db.Uuid
+  recipientMember   WorkspaceMember? @relation(fields: [recipientMemberId], references: [id], onDelete: Cascade)
+  id                String           @id @default(uuid()) @db.Uuid
+  userId            String           @map("user_id") @db.Uuid
+  type              NotificationType
+  title             String           @db.VarChar(200)
+  message           String           @db.VarChar(500)
+  metadata          Json             @default("{}")
+  invitationId      String?          @map("invitation_id") @db.Uuid
+  readAt            DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   invitation WorkspaceInvitation? @relation(fields: [invitationId], references: [id], onDelete: Cascade)
 
+  @@unique([incidentEventId, userId])
   @@unique([userId, invitationId, type])
+  @@index([recipientMemberId])
   @@index([userId, createdAt(sort: Desc)])
   @@index([userId, readAt])
   @@map("notifications")
 }
 
 model WorkspaceMember {
-  id          String        @id @default(uuid()) @db.Uuid
-  userId      String        @map("user_id") @db.Uuid
-  workspaceId String        @map("workspace_id") @db.Uuid
-  role        WorkspaceRole @default(MEMBER)
-  joinedAt    DateTime      @default(now()) @map("joined_at") @db.Timestamptz(3)
+  assignedIncidents     Incident[]
+  incidentNotifications Notification[]
+  id                    String         @id @default(uuid()) @db.Uuid
+  userId                String         @map("user_id") @db.Uuid
+  workspaceId           String         @map("workspace_id") @db.Uuid
+  role                  WorkspaceRole  @default(MEMBER)
+  joinedAt              DateTime       @default(now()) @map("joined_at") @db.Timestamptz(3)
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -284,6 +297,7 @@ enum AlertEventType {
 }
 
 model AlertRule {
+  incidents        Incident[]
   id               String             @id @default(uuid()) @db.Uuid
   environmentId    String             @map("environment_id") @db.Uuid
   environment      ProjectEnvironment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
@@ -344,6 +358,8 @@ model AlertEvaluation {
 }
 
 model AlertEvent {
+  timelineEntry          IncidentEvent?
+  triggeredIncident      Incident?
   id                     String          @id @default(uuid()) @db.Uuid
   ruleId                 String          @db.Uuid
   rule                   AlertRule       @relation(fields: [ruleId], references: [id], onDelete: Cascade)
@@ -357,4 +373,104 @@ model AlertEvent {
 
   @@index([ruleId, scheduledAt])
   @@map("alert_events")
+}
+
+enum IncidentStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum IncidentSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum IncidentSource {
+  ALERT_RULE
+}
+
+enum IncidentEventType {
+  CREATED
+  BREACH
+  REBREACH
+  RECOVERY
+  ACKNOWLEDGED
+  ASSIGNED
+  SEVERITY_CHANGED
+  COMMENTED
+  RESOLVED
+  RULE_DISABLED
+  RULE_ARCHIVED
+  RULE_CHANGED
+}
+
+model Incident {
+  id               String            @id @default(uuid()) @db.Uuid
+  ruleId           String            @db.Uuid
+  rule             AlertRule         @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  triggerId        String            @unique @db.Uuid
+  trigger          AlertEvent        @relation(fields: [triggerId], references: [id], onDelete: Cascade)
+  title            String            @db.VarChar(150)
+  description      String?           @db.VarChar(500)
+  source           IncidentSource    @default(ALERT_RULE)
+  severity         IncidentSeverity
+  status           IncidentStatus    @default(OPEN)
+  assigneeId       String?           @db.Uuid
+  assignee         WorkspaceMember?  @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  detectedAt       DateTime          @db.Timestamptz(3)
+  conditionActive  Boolean           @default(true)
+  acknowledgedAt   DateTime?         @db.Timestamptz(3)
+  acknowledgedById String?           @db.Uuid
+  acknowledgedBy   User?             @relation("AcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  recoveredAt      DateTime?         @db.Timestamptz(3)
+  resolvedAt       DateTime?         @db.Timestamptz(3)
+  resolvedById     String?           @db.Uuid
+  resolvedBy       User?             @relation("ResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolutionNotes  String?           @db.VarChar(2000)
+  version          Int               @default(1)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
+  timeline         IncidentEvent[]
+  comments         IncidentComment[]
+
+  @@index([ruleId, detectedAt])
+  @@index([status, severity, detectedAt])
+  @@index([assigneeId, detectedAt])
+  @@index([detectedAt, id])
+  @@map("incidents")
+}
+
+model IncidentEvent {
+  id            String            @id @default(uuid()) @db.Uuid
+  sequence      Int               @unique @default(autoincrement())
+  incidentId    String            @db.Uuid
+  incident      Incident          @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  type          IncidentEventType
+  actorId       String?           @db.Uuid
+  actor         User?             @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorName     String?           @db.VarChar(120)
+  alertEventId  String?           @unique @db.Uuid
+  alertEvent    AlertEvent?       @relation(fields: [alertEventId], references: [id], onDelete: Cascade)
+  metadata      Json              @default("{}")
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  notifications Notification[]
+
+  @@index([incidentId, sequence])
+  @@map("incident_events")
+}
+
+model IncidentComment {
+  id         String   @id @default(uuid()) @db.Uuid
+  incidentId String   @db.Uuid
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  authorId   String?  @db.Uuid
+  author     User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorName String   @db.VarChar(120)
+  body       String   @db.VarChar(2000)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([incidentId, createdAt, id])
+  @@map("incident_comments")
 }

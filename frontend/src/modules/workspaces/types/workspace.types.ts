@@ -9,6 +9,7 @@ export type WorkspacePermission =
   | 'project:update'
   | 'project:archive'
   | 'environment:manage'
+  | 'incident:manage'
   | 'alert:manage'
   | 'api_key:manage'
   | 'member:invite'

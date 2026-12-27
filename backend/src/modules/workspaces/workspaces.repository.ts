@@ -179,6 +179,18 @@ export const workspacesRepository = {
         }
       }
 
+      await tx.$queryRaw`SELECT id FROM workspace_members WHERE id=${target.id}::uuid FOR UPDATE`;
+      const assigned = await tx.incident.updateManyAndReturn({
+        where: { assigneeId: target.id },
+        data: { assigneeId: null, version: { increment: 1 } },
+      });
+      await tx.incidentEvent.createMany({
+        data: assigned.map((i) => ({
+          incidentId: i.id,
+          type: 'ASSIGNED',
+          metadata: { previous: target.id, assigneeId: null, reason: 'MEMBER_REMOVED' },
+        })),
+      });
       await tx.workspaceMember.delete({
         where: { id: target.id },
       });

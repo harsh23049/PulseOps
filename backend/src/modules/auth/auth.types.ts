@@ -8,6 +8,7 @@ export interface SafeUser {
 }
 
 export interface AuthenticatedUser {
+  sessionFamilyId?: string;
   id: string;
 }
 

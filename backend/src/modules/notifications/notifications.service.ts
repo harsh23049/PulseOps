@@ -1,3 +1,4 @@
+import { prisma } from '../../infrastructure/database/prisma';
 import { Prisma } from '@prisma/client';
 import { emitNotificationToUser } from '../../sockets';
 import { AppError } from '../../utils/AppError';
@@ -66,3 +67,27 @@ export const notificationsService = {
     }
   },
 };
+
+// The inbox is durable. A missed push is recovered by listing it again.
+export async function deliverIncidents(ids: string[]) {
+  if (!ids.length) return;
+  try {
+    const rows = await prisma.notification.findMany({
+      include: {
+        user: {
+          select: {
+            sessions: {
+              where: { revokedAt: null, expiresAt: { gt: new Date() } },
+              select: { sessionFamilyId: true },
+            },
+          },
+        },
+      },
+      where: { id: { in: ids }, recipientMember: { workspace: { archivedAt: null } } },
+    });
+    for (const { user, ...row } of rows)
+      emitNotificationToUser(row.userId, row, new Set(user.sessions.map((s) => s.sessionFamilyId)));
+  } catch {
+    console.warn('Incident notification delivery deferred to inbox refresh');
+  }
+}

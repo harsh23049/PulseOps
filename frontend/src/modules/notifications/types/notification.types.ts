@@ -1,6 +1,7 @@
-export type NotificationType = 'WORKSPACE_INVITATION' | 'SYSTEM';
+export type NotificationType = 'WORKSPACE_INVITATION' | 'SYSTEM' | 'INCIDENT';
 
 export interface InvitationNotificationMetadata {
+  incidentId?: string;
   invitationId?: string;
   workspaceId?: string;
   workspaceName?: string;

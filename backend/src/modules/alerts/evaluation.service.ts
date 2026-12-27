@@ -1,3 +1,5 @@
+import { recordTransition } from '../incidents/detection';
+import { deliverIncidents } from '../notifications/notifications.service';
 import type {
   AlertRule,
   AlertMetric,
@@ -93,7 +95,8 @@ export function readAlertEvent(id: string) {
 export async function evaluateDue(claim: Claim, now: Date) {
   const due = claim.nextEvaluationAt;
   if (!due || due > now) return null;
-  return prisma.$transaction(
+  let ids: string[] = [];
+  const result = await prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SET LOCAL statement_timeout = '12s'`;
       const rows = await tx.$queryRaw<
@@ -142,12 +145,22 @@ export async function evaluateDue(claim: Claim, now: Date) {
         },
       });
       let notifyAfter = rule.notifyAfter;
+      // Reconcile at most one unlinked, still-firing pre-upgrade breach.
+      if (rule.active && state.active && outcome === 'BREACH') {
+        const previous = await tx.alertEvent.findFirst({
+          where: { ruleId, evaluation: { version } },
+          orderBy: { scheduledAt: 'desc' },
+          include: { timelineEntry: { select: { id: true } } },
+        });
+        if (previous?.type === 'BREACH' && !previous.timelineEntry)
+          await recordTransition(tx, rule, previous, true);
+      }
       if (event) {
         const notificationSuppressed =
           event === 'BREACH' && notifyAfter !== null && scheduledAt < notifyAfter;
         if (event === 'BREACH' && !notificationSuppressed)
           notifyAfter = new Date(scheduledAt.getTime() + rule.cooldownSeconds * 1000);
-        await tx.alertEvent.create({
+        const transitionEvent = await tx.alertEvent.create({
           data: {
             ruleId,
             evaluationId: evaluation.id,
@@ -157,6 +170,7 @@ export async function evaluateDue(claim: Claim, now: Date) {
             notificationSuppressed,
           },
         });
+        ids = await recordTransition(tx, rule, transitionEvent);
       }
       await tx.alertRule.update({
         where: { id: ruleId },
@@ -172,4 +186,6 @@ export async function evaluateDue(claim: Claim, now: Date) {
     },
     { timeout: 15000 },
   );
+  await deliverIncidents(ids);
+  return result;
 }

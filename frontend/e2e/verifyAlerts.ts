@@ -106,16 +106,98 @@ export async function verifyAlerts(page: Page, token: string) {
         data.items.map((e: { type: string }) => e.type).reverse(),
       );
     }
+    const workspace = project.split('/projects/')[0];
+    const path = workspace + '/incidents';
+    const incidents = backend + '/api/v1' + path;
+    const list = async () => (await (await page.request.get(incidents, { headers })).json()).data;
+    const inbox = async () =>
+      (
+        await (await page.request.get(backend + '/api/v1/notifications', { headers })).json()
+      ).data.notifications
+        .map((n: { metadata: { eventType: string } }) => n.metadata.eventType)
+        .sort();
+    const ui = await page.context().newPage();
+    await ui.goto(path);
+    const empty = ui.getByText('No incidents match these filters.');
+    await expect(empty).toBeVisible();
     await drive(false, 0);
+    expect((await list()).total).toBe(0);
+    const refresh = ui.waitForResponse(
+      (r) => new URL(r.url()).pathname === '/api/v1' + path && r.ok(),
+      {
+        timeout: 21000,
+      },
+    );
     await drive(true, 1);
+    await refresh;
+    const link = ui.getByRole('link', { name: /Checkout failures/ });
+    await expect(link).toBeVisible();
+    expect(await inbox()).toEqual(['BREACH']);
     await drive(true, 1);
+    const first = await list();
+    expect(first.total).toBe(1);
+    const id = first.items[0].id;
+    for (const suffix of ['', '/timeline', '/comments']) {
+      const denied = await page.request.get(
+        incidents.replace(project.split('/')[2], otherId) + '/' + id + suffix,
+        { headers },
+      );
+      expect(denied.status()).toBe(404);
+    }
+    await ui.getByLabel('Statuses').selectOption('RESOLVED');
+    await expect(empty).toBeVisible();
+    await ui.getByLabel('Statuses').selectOption('OPEN');
+    await link.click();
+    const timeline = ui.getByRole('region', { name: 'Timeline' });
+    await expect(timeline).toContainText('BREACH');
+    await ui.getByLabel('Assign to').selectOption({ index: 1 });
+    await expect(timeline).toContainText('ASSIGNED');
+    await ui.getByRole('button', { name: 'Acknowledge', exact: true }).click();
+    await expect(timeline).toContainText('ACKNOWLEDGED');
+    await ui.getByLabel('Investigation note').fill('<b>Checking checkout</b>');
+    await ui.getByRole('button', { name: 'Add comment' }).click();
+    await expect(ui.getByRole('region', { name: 'Comments' })).toContainText(
+      '<b>Checking checkout</b>',
+    );
     await drive(false, 2);
+    await expect(timeline).toContainText('RECOVERY');
+    await expect(ui.getByText(/^Recovered /)).toBeVisible();
+    await ui.getByLabel('Resolution notes').fill('Verified healthy requests');
+    await ui.getByRole('button', { name: 'Resolve incident' }).click();
+    await expect(timeline).toContainText('RESOLVED');
+    await expect(ui.getByText('Verified healthy requests')).toBeVisible();
     await drive(true, 3);
+    const second = await list();
+    expect(second.total).toBe(2);
+    expect(second.items[0].id).not.toBe(id);
+    expect(second.items[0].status).toBe('OPEN');
+    expect(await inbox()).toEqual(['ASSIGNED', 'BREACH', 'RECOVERY', 'RESOLVED']);
+    const evidence = await page.request.get(incidents + '/' + second.items[0].id + '/events', {
+      headers,
+    });
+    expect((await evidence.json()).data.items[0].alertEvent.notificationSuppressed).toBe(true);
+    // Render the same real incident with the management permissions removed.
+    await ui.route('**/api/v1' + workspace, async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.data.workspace.permissions = [
+        'incident:read',
+        'incident:comment',
+        'incident:acknowledge',
+      ];
+      await route.fulfill({ response, json });
+    });
+    await ui.goto(path + '/' + second.items[0].id);
+    await expect(ui.getByRole('button', { name: 'Acknowledge', exact: true })).toBeVisible();
+    await expect(ui.getByLabel('Assign to')).toHaveCount(0);
+    await expect(ui.getByRole('button', { name: 'Resolve incident' })).toHaveCount(0);
+    await ui.close();
     await click('Refresh alerts');
     await expect(alerts.getByText('FIRING', { exact: true })).toBeVisible();
     await click('History');
     const events = alerts.getByRole('region', { name: 'events' });
     await expect(events.getByText('BREACH', { exact: true })).toHaveCount(2);
+    await expect(events.getByRole('link', { name: 'View incident' })).toHaveCount(3);
     await expect(events.getByText('RECOVERY', { exact: true })).toHaveCount(1);
     await expect(alerts.getByRole('region', { name: 'evaluations' })).toContainText('HEALTHY');
     page.once('dialog', (dialog) => void dialog.accept());

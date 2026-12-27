@@ -1,11 +1,11 @@
 import { Router } from 'express';
-import { authenticate } from '../../middleware/authenticate';
+import { authenticateSession } from '../../middleware/authenticate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { notificationsController } from './notifications.controller';
 
 const notificationsRouter = Router();
 
-notificationsRouter.use(authenticate);
+notificationsRouter.use(authenticateSession);
 
 notificationsRouter.get('/', asyncHandler(notificationsController.list));
 notificationsRouter.get('/unread-count', asyncHandler(notificationsController.unreadCount));

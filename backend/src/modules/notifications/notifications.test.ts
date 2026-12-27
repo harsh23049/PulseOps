@@ -58,8 +58,20 @@ describe('In-App Workspace Invitations & Notifications', () => {
     const outsider = await createUser('outsider');
 
     const ownerToken = generateAccessToken(owner.id);
-    const inviteeToken = generateAccessToken(invitee.id);
-    const outsiderToken = generateAccessToken(outsider.id);
+    const session = async (userId: string) => {
+      const sessionFamilyId = crypto.randomUUID();
+      await prisma.userSession.create({
+        data: {
+          userId,
+          sessionFamilyId,
+          refreshTokenHash: crypto.randomUUID(),
+          expiresAt: new Date(Date.now() + 3600000),
+        },
+      });
+      return generateAccessToken(userId, sessionFamilyId);
+    };
+    const inviteeToken = await session(invitee.id);
+    const outsiderToken = await session(outsider.id);
 
     const wsRes = await request(app)
       .post('/api/v1/workspaces')

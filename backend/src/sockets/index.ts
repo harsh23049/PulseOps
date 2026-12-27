@@ -97,7 +97,11 @@ export function initializeSockets(httpServer: HttpServer): Server {
   return io;
 }
 
-export function emitNotificationToUser(userId: string, notification: NotificationDto): void {
+export function emitNotificationToUser(
+  userId: string,
+  notification: NotificationDto,
+  activeFamilies?: ReadonlySet<string>,
+): void {
   if (!io) {
     return;
   }
@@ -106,7 +110,12 @@ export function emitNotificationToUser(userId: string, notification: Notificatio
     // A delayed event loop may dispatch before the expiration timer runs.
     for (const id of io.sockets.adapter.rooms.get(room) ?? []) {
       const socket = io.sockets.sockets.get(id);
-      if (socket && socket.data.expiresAt <= Date.now()) socket.disconnect(true);
+      if (
+        socket &&
+        (socket.data.expiresAt <= Date.now() ||
+          (activeFamilies && !activeFamilies.has(socket.data.sessionFamilyId)))
+      )
+        socket.disconnect(true);
     }
     io.to(room).emit('notification:created', { notification });
   } catch (err) {

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { extractApiErrorMessage } from '../../auth/services/authApi';
 import { RoleBadge } from '../../workspaces/components/RoleBadge';
 import { notificationsApi } from '../services/notificationsApi';
@@ -183,6 +183,18 @@ export function NotificationBell() {
                         <div>
                           <p className="font-semibold text-white">{item.title}</p>
                           <p className="mt-0.5 text-slate-400">{item.message}</p>
+                          {item.type === 'INCIDENT' && item.metadata.incidentId && (
+                            <Link
+                              className="text-emerald-300"
+                              to={`/workspaces/${item.metadata.workspaceId}/incidents/${item.metadata.incidentId}`}
+                              onClick={() => {
+                                setIsOpen(false);
+                                if (!item.readAt) markReadMutation.mutate(item.id);
+                              }}
+                            >
+                              View incident
+                            </Link>
+                          )}
                         </div>
                         {!item.readAt && (
                           <button

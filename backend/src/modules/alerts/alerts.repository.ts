@@ -56,7 +56,7 @@ export const alertsRepository = {
       prisma.alertEvent.findMany({
         where,
         ...paginate(q),
-        include: { evaluation: true },
+        include: { evaluation: true, timelineEntry: { select: { incidentId: true } } },
         orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
       }),
       prisma.alertEvent.count({ where }),

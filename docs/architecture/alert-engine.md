@@ -20,7 +20,7 @@ The Express server starts an in-process scheduler outside the ingestion path. Th
 | Healthy while inactive | NORMAL, clear streaks                                                                                                 |
 | Healthy while active   | Clear breach streak and remain FIRING until the recovery count. Then clear active and persist one RECOVERY            |
 
-Cooldown is measured from the last unsuppressed breach. A new episode within cooldown still emits a BREACH with notificationSuppressed set to true. It does not extend cooldown. Recoveries always pass through. This phase sends no notifications. Every edit, including disable or archive, increments version, clears state, cooldown and streaks and cancels old work without synthesizing recovery. Existing history retains measurement definitions and version. Archived rules have no next slot and are hidden from ordinary API reads.
+Cooldown is measured from the last unsuppressed breach. A new episode within cooldown still emits a BREACH with notificationSuppressed set to true. It does not extend cooldown. Recoveries always pass through. The incident module applies this flag to breach notices. Every edit, including disable or archive, increments version, clears state, cooldown and streaks and cancels old work without synthesizing recovery. Existing history retains measurement definitions and version. Archived rules have no next slot and are hidden from ordinary API reads.
 
 ## Reliability and integration
 
@@ -28,9 +28,9 @@ Each evaluation locks the matching rule ID, version and due time with PostgreSQL
 
 The scheduler shares overlapping ticks, isolates worker errors and awaits the current batch at shutdown. Configure ALERT_SCHEDULER_ENABLED (defaults off in test), ALERT_POLL_MS (250–60000, default 1000), ALERT_BATCH_SIZE (1–100, default 25) and ALERT_CONCURRENCY (1–8, default 3). Set the poll period below the shortest frequency. Playwright explicitly enables the test scheduler. The test server verifies the connected database before listening.
 
-Phase 3 can consume committed AlertEvent rows by event ID through readAlertEvent in evaluation.service.ts. Process each ID idempotently, use the attached snapshot and environment, and handle version changes separately from recovery. Database persistence alone does not guarantee delivery to external consumers. No incident lifecycle exists yet.
+Phase 3 integrates [incident processing](incident-management.md) directly into the evaluation transaction. Socket notifications follow commit.
 
-Raw aggregation costs grow with traffic and window length. The 12-second SQL statement and 15-second transaction deadlines bound each attempt. High load can skip slots. History retention, alert delivery and distributed scheduling are deferred.
+Raw aggregation costs grow with traffic and window length. The 12-second SQL statement and 15-second transaction deadlines bound each attempt. High load can skip slots. History retention, external delivery and distributed scheduling are deferred.
 
 ## Manual verification
 

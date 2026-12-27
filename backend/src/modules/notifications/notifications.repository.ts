@@ -1,10 +1,39 @@
 import { InvitationStatus, NotificationType, Prisma } from '@prisma/client';
 import { prisma } from '../../infrastructure/database/prisma';
 
+const visible: Prisma.NotificationWhereInput = {
+  OR: [{ type: { not: 'INCIDENT' } }, { recipientMember: { workspace: { archivedAt: null } } }],
+};
 export const notificationsRepository = {
+  async incident(
+    tx: Prisma.TransactionClient,
+    workspaceId: string,
+    entry: { id: string; incidentId: string; type: string },
+    target?: string,
+  ) {
+    const members = await tx.workspaceMember.findMany({
+      where: { workspaceId, id: target, workspace: { archivedAt: null } },
+      select: { id: true, userId: true },
+    });
+    const rows = await tx.notification.createManyAndReturn({
+      skipDuplicates: true,
+      select: { id: true },
+      data: members.map((m) => ({
+        userId: m.userId,
+        recipientMemberId: m.id,
+        incidentEventId: entry.id,
+        type: 'INCIDENT',
+        title: 'Incident ' + entry.type.toLowerCase().replaceAll('_', ' '),
+        message: 'Review incident ' + entry.incidentId.slice(0, 8),
+        metadata: { workspaceId, incidentId: entry.incidentId, eventType: entry.type },
+      })),
+    });
+    return rows.map((r) => r.id);
+  },
   async listForUser(params: { userId: string; unreadOnly: boolean; limit: number }) {
     return prisma.notification.findMany({
       where: {
+        ...visible,
         userId: params.userId,
         ...(params.unreadOnly ? { readAt: null } : {}),
       },
@@ -16,6 +45,7 @@ export const notificationsRepository = {
   async countUnreadForUser(userId: string): Promise<number> {
     return prisma.notification.count({
       where: {
+        ...visible,
         userId,
         readAt: null,
       },
@@ -26,6 +56,7 @@ export const notificationsRepository = {
     const updated = await prisma.notification.updateMany({
       where: {
         id: notificationId,
+        ...visible,
         userId,
         readAt: null,
       },
@@ -34,18 +65,19 @@ export const notificationsRepository = {
 
     if (updated.count === 0) {
       return prisma.notification.findFirst({
-        where: { id: notificationId, userId },
+        where: { ...visible, id: notificationId, userId },
       });
     }
 
     return prisma.notification.findFirst({
-      where: { id: notificationId, userId },
+      where: { ...visible, id: notificationId, userId },
     });
   },
 
   async markAllReadForUser(userId: string, readAt: Date): Promise<number> {
     const result = await prisma.notification.updateMany({
       where: {
+        ...visible,
         userId,
         readAt: null,
       },
