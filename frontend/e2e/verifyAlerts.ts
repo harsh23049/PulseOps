@@ -1,3 +1,4 @@
+import { io } from 'socket.io-client';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +28,11 @@ export async function verifyAlerts(page: Page, token: string) {
     },
   );
   let ruleUrl = '';
+  const received = new Set<string>();
+  const remote = io('http://127.0.0.1:4013', { auth: { token }, transports: ['websocket'] });
+  remote.on('notification:created', ({ notification }) =>
+    received.add(notification.metadata.incidentId),
+  );
   try {
     const [line] = await once(child.stdout, 'data', { signal: AbortSignal.timeout(8000) });
     const port = String(line).match(/localhost:(\d+)/)?.[1];
@@ -137,6 +143,7 @@ export async function verifyAlerts(page: Page, token: string) {
     const first = await list();
     expect(first.total).toBe(1);
     const id = first.items[0].id;
+    await expect.poll(() => received.has(id)).toBe(true);
     for (const suffix of ['', '/timeline', '/comments']) {
       const denied = await page.request.get(
         incidents.replace(project.split('/')[2], otherId) + '/' + id + suffix,
@@ -213,6 +220,7 @@ export async function verifyAlerts(page: Page, token: string) {
         await page.request.post(root + '/api-keys/' + key.id + '/revoke', { headers });
     throw err;
   } finally {
+    remote.disconnect();
     child.kill('SIGTERM');
   }
 }

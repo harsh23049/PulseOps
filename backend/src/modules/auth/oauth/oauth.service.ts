@@ -63,10 +63,10 @@ async function resolveGoogleLoginUser(identity: VerifiedGoogleIdentity) {
 }
 
 export const oauthService = {
-  initiateGoogleLogin(): { authorizationUrl: string; stateCookieToken: string } {
+  async initiateGoogleLogin() {
     googleOAuthProvider.ensureConfigured();
 
-    const { state, codeChallenge, cookieToken } = createOAuthTransaction({ flow: 'login' });
+    const { state, codeChallenge, cookieToken } = await createOAuthTransaction({ flow: 'login' });
     const authorizationUrl = googleOAuthProvider.getAuthorizationUrl({
       state,
       codeChallenge,
@@ -87,7 +87,7 @@ export const oauthService = {
       throw new AppError('Google authentication failed', 401, 'OAUTH_PROVIDER_ERROR');
     }
 
-    const transaction = consumeOAuthTransaction({
+    const transaction = await consumeOAuthTransaction({
       rawCookieToken: rawStateCookie,
       receivedState: query.state,
       expectedFlow: 'login',
@@ -108,10 +108,10 @@ export const oauthService = {
     return authService.createSessionForUser(user);
   },
 
-  initiateGoogleLink(userId: string): { authorizationUrl: string; stateCookieToken: string } {
+  async initiateGoogleLink(userId: string) {
     googleOAuthProvider.ensureConfigured();
 
-    const { state, codeChallenge, cookieToken } = createOAuthTransaction({
+    const { state, codeChallenge, cookieToken } = await createOAuthTransaction({
       flow: 'link',
       userId,
     });
@@ -135,7 +135,7 @@ export const oauthService = {
       throw new AppError('Google account linking failed', 401, 'OAUTH_PROVIDER_ERROR');
     }
 
-    const transaction = consumeOAuthTransaction({
+    const transaction = await consumeOAuthTransaction({
       rawCookieToken: rawStateCookie,
       receivedState: query.state,
       expectedFlow: 'link',

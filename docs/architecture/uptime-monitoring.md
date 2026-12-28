@@ -2,9 +2,9 @@
 
 ## Execution and scheduling
 
-The Express server starts CheckScheduler alongside AlertScheduler. Each instance shares overlapping ticks and drains current workers on shutdown. A tick has a fixed cutoff and bounded worker pool. Workers claim the oldest eligible slot by nextCheckAt and ID, excluding disabled checks, archived ancestors, live leases and workspaces already at capacity. A short transaction serializes admission with PostgreSQL advisory lock 48040, counts active leases across processes and conditionally writes a random lease ID and expiration (timeout plus ten seconds). Keep clocks and quota settings aligned across instances.
+[BullMQ workers](distributed-workers.md) discover due checks in nextCheckAt and ID order. Each job must match the exact scheduled identity. Admission excludes disabled checks, archived ancestors, live leases and workspaces at capacity. A short transaction serializes admission with PostgreSQL advisory lock 48040, counts active leases across processes and conditionally writes a random lease ID and expiration (timeout plus ten seconds). Keep clocks and quota settings aligned across instances.
 
-The worker commits the claim before DNS or HTTP. Completion compares check ID, enabled state, live parents, version, original due time, lease ID and expiration. A successful transaction advances the schedule, inserts the result, updates streaks and commits any incident, timeline and inbox changes. Failed transactions leave the lease recoverable. Logs contain check IDs and categories without URLs, payloads or raw network errors.
+The worker commits the claim before DNS or HTTP. Completion compares check ID, enabled state, live parents, version, original due time, lease ID and expiration. A successful transaction advances the schedule, inserts the result, updates streaks and commits any incident, timeline and inbox changes. Failed transactions leave the lease recoverable. Job logs omit URLs, payloads and raw network errors.
 
 An expired lease permits another attempt. Remote requests can repeat after crashes. Only one result can commit per check, version and scheduled instant. Missed slots coalesce into one real observation for the latest aligned slot. Older skipped intervals are counted without generating synthetic results. Edits reset streaks and cooldown, increment version and schedule the first check one interval later. An already running probe can finish but its result cannot update the new configuration. Its lease may reserve capacity until expiry. Disabling or archiving stops scheduling without manufacturing a recovery.
 
@@ -49,7 +49,7 @@ PostgreSQL computes average and continuous P95 directly over measured elapsed mi
 | CHECK_MIN_INTERVAL_SECONDS | 30                 | Shortest permitted interval         |
 | CHECK_MAX_TIMEOUT_MS       | 10000              | Maximum probe deadline              |
 
-Creation serializes quota checks on the workspace. Disabled checks still occupy quota. Latency aggregation and retained history grow with traffic. Phase 5 can move dispatch to BullMQ while preserving the claim, execution and transactional completion boundary. Redis and BullMQ are absent.
+Creation serializes quota checks on the workspace. Disabled checks still occupy quota. Latency aggregation and retained history grow with traffic. Retention protects incident and transition evidence. Redis interruptions leave schedules due without fabricating downtime.
 
 ## Verification
 

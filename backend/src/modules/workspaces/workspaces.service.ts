@@ -323,7 +323,7 @@ export const workspacesService = {
       });
 
     if (notification) {
-      emitNotificationToUser(notification.userId, notification);
+      await emitNotificationToUser(notification.userId, notification);
     }
 
     const invitation: WorkspaceInvitationDto = {

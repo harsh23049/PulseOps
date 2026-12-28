@@ -6,12 +6,16 @@ import { recordCheck } from '../incidents/detection';
 import { deliverIncidents } from '../notifications/notifications.service';
 import type { Observation } from './probe';
 
-const live = {
+export const live = {
   archivedAt: null,
   enabled: true,
   environment: { project: { archivedAt: null, workspace: { archivedAt: null } } },
 };
-export async function claim(cutoff: Date, clock = () => new Date()) {
+export async function claim(
+  cutoff: Date,
+  clock = () => new Date(),
+  target?: { id: string; version: number; due: number },
+) {
   return prisma.$transaction(async (tx) => {
     // Serialize admission only. Database leases count across scheduler processes.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(48040)`;
@@ -30,7 +34,9 @@ export async function claim(cutoff: Date, clock = () => new Date()) {
       where: {
         ...live,
         environment: { project: { ...live.environment.project, workspaceId: { notIn: full } } },
-        nextCheckAt: { lte: cutoff },
+        id: target?.id,
+        version: target?.version,
+        nextCheckAt: { lte: cutoff, equals: target ? new Date(target.due) : undefined },
         OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }],
       },
       orderBy: [{ nextCheckAt: 'asc' }, { id: 'asc' }],

@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { defineConfig } from '@playwright/test';
 
+process.env.PULSEOPS_CONTROL ??= randomUUID();
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -13,6 +15,7 @@ export default defineConfig({
   },
   webServer: [
     {
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 12000 },
       command:
         'cd backend && NODE_ENV=test CHECK_SCHEDULER_ENABLED=true CHECK_MIN_INTERVAL_SECONDS=2 CHECK_POLL_MS=250 ALERT_SCHEDULER_ENABLED=true ALERT_POLL_MS=250 PORT=4011 CORS_ORIGIN=http://localhost:5175 ../node_modules/.bin/tsx tests/e2eServer.ts',
       url: 'http://localhost:4011/api/v1/health',

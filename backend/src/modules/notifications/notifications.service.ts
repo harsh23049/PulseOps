@@ -1,6 +1,6 @@
 import { prisma } from '../../infrastructure/database/prisma';
 import { Prisma } from '@prisma/client';
-import { emitNotificationToUser } from '../../sockets';
+import { emitNotificationToUser, hasSockets } from '../../sockets';
 import { AppError } from '../../utils/AppError';
 import { notificationsRepository } from './notifications.repository';
 import type { NotificationDto } from './notifications.types';
@@ -54,7 +54,7 @@ export const notificationsService = {
       });
 
       for (const notification of created) {
-        emitNotificationToUser(user.id, notification);
+        await emitNotificationToUser(user.id, notification);
       }
 
       return created;
@@ -68,26 +68,23 @@ export const notificationsService = {
   },
 };
 
-// The inbox is durable. A missed push is recovered by listing it again.
+// Workers reconcile the pending bit committed with the inbox row.
 export async function deliverIncidents(ids: string[]) {
-  if (!ids.length) return;
-  try {
-    const rows = await prisma.notification.findMany({
-      include: {
-        user: {
-          select: {
-            sessions: {
-              where: { revokedAt: null, expiresAt: { gt: new Date() } },
-              select: { sessionFamilyId: true },
-            },
-          },
-        },
-      },
-      where: { id: { in: ids }, recipientMember: { workspace: { archivedAt: null } } },
-    });
-    for (const { user, ...row } of rows)
-      emitNotificationToUser(row.userId, row, new Set(user.sessions.map((s) => s.sessionFamilyId)));
-  } catch {
-    console.warn('Incident notification delivery deferred to inbox refresh');
+  if (!hasSockets()) return;
+  for (const id of ids) {
+    try {
+      await dispatchNotification(id);
+    } catch {
+      console.warn({ event: 'notification.deferred' });
+    }
   }
+}
+export async function dispatchNotification(id: string) {
+  const row = await prisma.notification.findFirst({ where: { id, dispatchPending: true } });
+  if (!row) return;
+  if (!(await emitNotificationToUser(row.userId, row))) throw Error('No notification listener');
+  await prisma.notification.updateMany({
+    where: { id, dispatchPending: true },
+    data: { dispatchPending: false },
+  });
 }

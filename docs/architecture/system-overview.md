@@ -4,6 +4,8 @@
 
 PulseOps helps engineering teams monitor backend APIs, detect failures and latency degradation, manage incidents, and investigate root causes using an AI assistant backed by real telemetry and workspace-isolated documentation (RAG).
 
+The current implementation runs [API and worker processes](distributed-workers.md) from one backend package with PostgreSQL, Redis and BullMQ. FastAPI exposes health only. Knowledge base, AI and retrieval flows below describe planned architecture.
+
 ## 2. Monorepo Components
 
 | Component             | Path                 | Stack                                                                             | Role                                                                                                  |

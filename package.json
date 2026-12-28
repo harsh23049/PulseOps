@@ -10,7 +10,7 @@
     "demo-customer-app"
   ],
   "scripts": {
-    "dev": "concurrently -n \"backend,frontend\" -c \"cyan,magenta\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev": "concurrently -n \"backend,worker,frontend\" -c \"cyan,yellow,magenta\" \"npm run dev:backend\" \"npm run dev:worker\" \"npm run dev:frontend\"",
     "dev:backend": "npm --workspace=@pulseops/backend run dev",
     "dev:frontend": "npm --workspace=@pulseops/frontend run dev",
     "build": "npm run build:sdk && npm run build:backend && npm run build:frontend && npm -w demo-customer-app run build",
@@ -24,7 +24,12 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose -f infrastructure/docker-compose.yml --env-file .env up -d",
-    "db:down": "docker compose -f infrastructure/docker-compose.yml --env-file .env down"
+    "db:down": "docker compose -f infrastructure/docker-compose.yml --env-file .env down",
+    "start:backend": "npm -w @pulseops/backend run start:backend",
+    "dev:worker": "npm -w @pulseops/backend run dev:worker",
+    "start:worker": "npm -w @pulseops/backend run start:worker",
+    "diagnostics": "npm -w @pulseops/backend run diagnostics",
+    "benchmark": "npm -w @pulseops/backend run benchmark"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",

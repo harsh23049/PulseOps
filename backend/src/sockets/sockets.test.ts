@@ -267,6 +267,16 @@ describe('Socket.IO Authentication, Room Isolation & Session Revocation', () => 
     expect(persisted).not.toBeNull();
   });
 
+  it('revalidates sockets even if the invalidation message is lost', async () => {
+    const user = await createTestUser('missed');
+    const socket = await connectSocket(await sessionToken(user.id));
+    await prisma.userSession.updateMany({
+      where: { userId: user.id },
+      data: { revokedAt: new Date() },
+    });
+    await waitForDisconnect(socket, 8000);
+    expect(socket.connected).toBe(false);
+  });
   it('expires a connected socket and rejects its stale token', async () => {
     const user = await createTestUser('expiry');
     const token = await sessionToken(user.id, 2);

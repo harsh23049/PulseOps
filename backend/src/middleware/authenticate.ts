@@ -4,7 +4,11 @@ import type { NextFunction, Request, Response } from 'express';
 import { verifyAccessToken } from '../modules/auth/auth.crypto';
 import { AppError } from '../utils/AppError';
 
-export function authenticate(req: Request, _res: Response, next: NextFunction): void {
+export async function authenticate(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -20,6 +24,19 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
 
   try {
     const payload = verifyAccessToken(token);
+    if (
+      payload.sid &&
+      !(await prisma.userSession.findFirst({
+        where: {
+          userId: payload.sub,
+          sessionFamilyId: payload.sid,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        select: { id: true },
+      }))
+    )
+      throw new AppError('Session ended', 401, 'UNAUTHORIZED');
     req.user = { id: payload.sub, sessionFamilyId: payload.sid };
     next();
   } catch (err) {
@@ -31,19 +48,7 @@ export const authenticateSession = [
   authenticate,
   asyncHandler(async (req, _res, next) => {
     const sid = req.user!.sessionFamilyId;
-    if (
-      !sid ||
-      !(await prisma.userSession.findFirst({
-        where: {
-          userId: req.user!.id,
-          sessionFamilyId: sid,
-          revokedAt: null,
-          expiresAt: { gt: new Date() },
-        },
-        select: { id: true },
-      }))
-    )
-      throw new AppError('Session ended', 401, 'UNAUTHORIZED');
+    if (!sid) throw new AppError('Session ended', 401, 'UNAUTHORIZED');
     next();
   }),
 ];

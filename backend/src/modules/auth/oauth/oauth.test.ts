@@ -328,9 +328,9 @@ describe('Google OAuth 2.0 Integration & Security Tests', () => {
     });
 
     const { authorizationUrl: urlA, stateCookieToken: cookieA } =
-      oauthService.initiateGoogleLogin();
+      await oauthService.initiateGoogleLogin();
     const { authorizationUrl: urlB, stateCookieToken: cookieB } =
-      oauthService.initiateGoogleLogin();
+      await oauthService.initiateGoogleLogin();
 
     const stateA = new URL(urlA).searchParams.get('state')!;
     const stateB = new URL(urlB).searchParams.get('state')!;

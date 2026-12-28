@@ -2,6 +2,12 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Delivery Phase 5 — Redis, BullMQ and scalability
+
+The modular backend now runs as API and worker processes. PostgreSQL remains authoritative. Redis 7.4.7 coordinates rate limits, OAuth one-time grants, Socket.IO and four BullMQ queues. Workers rediscover due rules, checks and pending notifications. Migration 10 adds the notification dispatch flag and indexes. Retention defaults off and dry run defaults on. See [startup](infrastructure/README.md), [contracts and recovery](docs/architecture/distributed-workers.md) and [measurements](docs/architecture/performance.md).
+
+Local verification passed 183 tests (10 SDK, 158 backend and 15 Playwright), four builds and four typechecks with clean ESLint. The isolated two-API, two-worker run exercised the demo SDK, PostgreSQL-backed alerts and incidents, remote socket notifications, HTTP checks, worker interruption, Redis loss and reconnection, clean restart, OAuth replay, shared 429 limits and logout across APIs. Lost queue acknowledgements and stalled locks have separate integration coverage. These checks use synthetic data and local fixtures. Live Google consent, managed Redis failover, production load, network egress policy and deployment remain unverified. Phase 6 is knowledge base and RAG.
+
 ## Delivery Phase 4 — Scheduled Health Checks and Uptime Monitoring
 
 The modular backend runs environment-scoped GET and HEAD checks through a PostgreSQL lease scheduler and a DNS-pinned direct HTTP client. Confirmed downtime and recovery share the incident workflow and durable notifications. The React project view includes check management, recent observations, latency charts, observed availability, coverage and incident links. See the [health check API](docs/api/health-checks.md) and [uptime architecture](docs/architecture/uptime-monitoring.md).
@@ -120,14 +126,13 @@ Applied migrations (9 total, synced on `pulseops` and `pulseops_test`):
 - **Resolved:** Isolated Vitest DB (`pulseops_test` guard), `rotatedAt` vs `lastUsedAt` ambiguity, cross-tab refresh race in `auth.spec.ts`, Socket.IO token rotation on silent refresh, and TanStack Query retry delay masking `Retry` button in E2E tests (`retry: false` on `overviewQuery`).
 - **Known Limitations / Technical Debt:**
   - Phase 0 removed unused handler arguments in the SDK error fixture. ESLint then reported zero warnings.
-  - Rate limiters (`express-rate-limit`) use in-memory stores (single-instance only; Redis store deferred).
+  - Redis availability is required for rate-limited writes and OAuth.
   - SDK telemetry buffer is in-memory (lost on `SIGKILL`).
-  - No TTL pruning or partitioning job exists yet for `telemetry_events`.
+  - Operators must review cleanup capacity before enabling retention.
   - No automated email delivery provider is wired for workspace invitations (in-app notifications handle existing and newly verified users).
   - Frontend bundle chunk (`index-*.js` ~973 kB due to Recharts) triggers Vite's >500 kB chunk warning; code-splitting is deferred.
 
 ## 7. Unresolved Questions
 
-- Retention window policy for `telemetry_events` (e.g. 30 vs 90 days) before implementing background pruning.
-- How to migrate the current bounded scheduler to distributed workers in Phase 5.
+- Production retention targets, worker sizing and Redis failover objectives.
 - Choice of email provider (e.g., Resend / SMTP / SES) for external invitation and alert emails.

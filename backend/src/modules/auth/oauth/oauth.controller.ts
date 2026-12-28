@@ -44,7 +44,7 @@ function toSafeFrontendErrorCode(err: unknown): string {
 
 export const oauthController = {
   async initiateGoogleLogin(_req: Request, res: Response): Promise<void> {
-    const { authorizationUrl, stateCookieToken } = oauthService.initiateGoogleLogin();
+    const { authorizationUrl, stateCookieToken } = await oauthService.initiateGoogleLogin();
 
     res.cookie(OAUTH_STATE_COOKIE_NAME, stateCookieToken, getOAuthStateCookieOptions());
     res.redirect(authorizationUrl);
@@ -67,7 +67,9 @@ export const oauthController = {
   },
 
   async initiateGoogleLink(req: Request, res: Response): Promise<Response | void> {
-    const { authorizationUrl, stateCookieToken } = oauthService.initiateGoogleLink(req.user!.id);
+    const { authorizationUrl, stateCookieToken } = await oauthService.initiateGoogleLink(
+      req.user!.id,
+    );
 
     res.cookie(OAUTH_STATE_COOKIE_NAME, stateCookieToken, getOAuthStateCookieOptions());
 

@@ -43,9 +43,16 @@ test.describe('API Monitoring & Telemetry Dashboard E2E', () => {
     await expect(monitoringSection.getByText('No telemetry received yet')).toBeVisible();
     await expect(monitoringSection.getByText('pulseops-node', { exact: true })).toBeVisible();
 
+    // Retain the resource ID for cleanup without logging or storing the raw key.
+    const created = page.waitForResponse(
+      (r) => r.url().endsWith('/api-keys') && r.status() === 201,
+    );
     // Generate PRODUCTION API key
     await page.getByLabel('API key name').fill('e2e-ingest-key');
     await page.getByRole('button', { name: 'Generate API key' }).click();
+    const saved = await created;
+    const revokeUrl = saved.url() + '/' + (await saved.json()).data.apiKey.id + '/revoke';
+    const authorization = await saved.request().headerValue('authorization');
     const secretBanner = page.getByRole('status');
     await expect(secretBanner).toContainText('po_live_');
     const rawKey = (await secretBanner.locator('code').innerText()).trim();
@@ -164,6 +171,9 @@ test.describe('API Monitoring & Telemetry Dashboard E2E', () => {
       } finally {
         server.close();
         await sdk.close();
+        expect(
+          (await request.post(revokeUrl, { headers: { authorization: authorization! } })).ok(),
+        ).toBe(true);
       }
     });
   });

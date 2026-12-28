@@ -351,3 +351,70 @@ it('filters evidence by source and bounds environment-scoped history', async () 
   await get('/' + check.id + '/results?limit=101').expect(400);
   await get('/' + check.id + '/analytics?range=all').expect(400);
 });
+
+it('preserves incident triggers and recovery evidence after pruning old observations', async () => {
+  const { retain } = await import('../../jobs/retention');
+  await create();
+  await tick(0);
+  await tick(30, bad);
+  await tick(60, bad);
+  const clean = () => retain(at(400 * 86400), false, 20, environmentId);
+  expect(await clean()).toMatchObject({ observations: 0 });
+  await tick(90);
+  await tick(120);
+  expect(await clean()).toMatchObject({ observations: 2 });
+  expect((await incidents())[0].healthTrigger?.status).toBe(503);
+  expect(await clean()).toMatchObject({ observations: 0 });
+});
+it('reconciles a lost check, retries a post-commit crash and rejects stale redelivery', async () => {
+  const { dispatcher, producer, consumer, enqueue, processJob } =
+    await import('../../jobs/distributed');
+  const { connection } = await import('../../infrastructure/redis/client');
+  const redis = connection(true);
+  const queue = producer('checks', redis);
+  const check = await create();
+  const payload = { id: check.id, due: +now, version: check.version };
+  const jobId = [check.id, check.version, +now].join('-');
+  const execute = vi.fn(async () => good);
+  let crash = true;
+  const workers = [];
+  try {
+    const offline = connection();
+    await offline.connect();
+    const disconnected = producer('checks', offline);
+    await disconnected.waitUntilReady();
+    offline.disconnect();
+    await expect(dispatcher(disconnected)(now)).rejects.toThrow();
+    await disconnected.close();
+    expect(
+      (await db.healthCheck.findUniqueOrThrow({ where: { id: check.id } })).nextCheckAt,
+    ).toEqual(now);
+    await dispatcher(queue)(now);
+    await (await queue.getJob(jobId))!.remove();
+    await Promise.all([dispatcher(queue)(now), dispatcher(queue)(now)]);
+    expect(await queue.getWaitingCount()).toBe(1);
+    for (let i = 0; i < 2; i++)
+      workers.push(
+        consumer('checks', redis, async (kind, job) => {
+          await processJob(kind, job, execute);
+          if (crash) {
+            crash = false;
+            throw Error('lost acknowledgement');
+          }
+        }),
+      );
+    await vi.waitFor(async () => expect(await queue.getJob(jobId)).toBeUndefined(), {
+      timeout: 6000,
+    });
+    expect(crash).toBe(false);
+    const refreshed = await db.healthCheck.findUniqueOrThrow({ where: { id: check.id } });
+    await enqueue(queue, [payload, { ...payload, version: 2, due: +refreshed.nextCheckAt! }]);
+    await vi.waitFor(async () => expect(await queue.count()).toBe(0));
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(await db.healthCheckResult.count({ where: { checkId: check.id } })).toBe(1);
+  } finally {
+    await Promise.all(workers.map((w) => w.close()));
+    await queue.close();
+    redis.disconnect();
+  }
+});

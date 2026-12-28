@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { coordination, prefix } from '../infrastructure/redis/client';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env';
 
@@ -15,6 +17,34 @@ export function createAuthRateLimiter({
   return rateLimit({
     windowMs,
     limit,
+    store: {
+      async increment(ip: string) {
+        const key =
+          prefix +
+          ':limit:' +
+          createHash('sha256')
+            .update(message + '|' + ip)
+            .digest('hex');
+        const [totalHits, ttl] = await coordination(
+          (client) =>
+            client.eval(
+              `local n=redis.call('incr',KEYS[1])
+ if n==1 then redis.call('pexpire',KEYS[1],ARGV[1]) end
+ return {n,redis.call('pttl',KEYS[1])}`,
+              1,
+              key,
+              windowMs,
+            ) as Promise<[number, number]>,
+        );
+        return { totalHits, resetTime: new Date(Date.now() + ttl) };
+      },
+      async decrement() {
+        throw Error('Fixed windows count every attempt');
+      },
+      async resetKey() {
+        throw Error('Manual reset is disabled');
+      },
+    },
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler: (req, res, _next, options) => {
@@ -59,4 +89,10 @@ export const telemetryIngestRateLimiter = createAuthRateLimiter({
   limit: env.TELEMETRY_INGEST_RATE_LIMIT,
   windowMs: 60 * 1000,
   message: 'Telemetry ingestion rate limit exceeded. Please retry later.',
+});
+
+export const managementRateLimiter = createAuthRateLimiter({
+  limit: 120,
+  windowMs: 60000,
+  message: 'Too many configuration changes. Retry later.',
 });

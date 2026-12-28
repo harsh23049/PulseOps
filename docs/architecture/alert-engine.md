@@ -1,6 +1,6 @@
 # Alert detection engine
 
-The Express server starts an in-process scheduler outside the ingestion path. The PostgreSQL rule row owns configuration, the next due instant and the detection counters. No external queue is required. The [alerts API](../api/alerts.md) defines configuration bounds.
+Independent [BullMQ workers](distributed-workers.md) dispatch and evaluate due rules outside the ingestion path. The PostgreSQL rule row owns configuration, the next due instant and the detection counters. The [alerts API](../api/alerts.md) defines configuration bounds.
 
 ## Timing and ownership
 
@@ -26,11 +26,11 @@ Cooldown is measured from the last unsuppressed breach. A new episode within coo
 
 Each evaluation locks the matching rule ID, version and due time with PostgreSQL FOR UPDATE SKIP LOCKED. A concurrent edit either commits first and invalidates the claim or waits, then resets the old sequence. A transaction commits the evaluation, optional event and rule advancement together. Unique (rule, version, scheduled time) and unique event evaluation ID guard against duplicates. A failed transaction leaves the slot due. The next sweep can retry it or coalesce later slots.
 
-The scheduler shares overlapping ticks, isolates worker errors and awaits the current batch at shutdown. Configure ALERT_SCHEDULER_ENABLED (defaults off in test), ALERT_POLL_MS (250–60000, default 1000), ALERT_BATCH_SIZE (1–100, default 25) and ALERT_CONCURRENCY (1–8, default 3). Set the poll period below the shortest frequency. Playwright explicitly enables the test scheduler. The test server verifies the connected database before listening.
+Each worker serializes discovery ticks and drains active jobs at shutdown. Configure ALERT_SCHEDULER_ENABLED (defaults off in test), ALERT_POLL_MS (250–60000, default 1000), ALERT_BATCH_SIZE (1–100, default 25) and ALERT_CONCURRENCY (1–8, default 3). Set the poll period below the shortest frequency. Playwright explicitly enables the test scheduler. The test server verifies the connected database before listening.
 
 Phase 3 integrates [incident processing](incident-management.md) directly into the evaluation transaction. Socket notifications follow commit.
 
-Raw aggregation costs grow with traffic and window length. The 12-second SQL statement and 15-second transaction deadlines bound each attempt. High load can skip slots. History retention, external delivery and distributed scheduling are deferred.
+Raw aggregation costs grow with traffic and window length. The 12-second SQL statement and 15-second transaction deadlines bound each attempt. High load can skip slots. Retention preserves transition evidence. External delivery is deferred.
 
 ## Manual verification
 

@@ -1,17 +1,15 @@
-import { AlertScheduler } from './jobs/alerts.scheduler';
+import { env } from './config/env';
+import { closeRedis } from './infrastructure/redis/client';
 import http from 'node:http';
 import { createApp } from './app';
-import { env } from './config/env';
 import { prisma } from './infrastructure/database/prisma';
 import { initializeSockets } from './sockets';
 
-import { CheckScheduler } from './jobs/checks.scheduler';
-export function startBackend(checks = new CheckScheduler()) {
+export function startBackend() {
   const app = createApp();
   const server = http.createServer(app);
 
   const sockets = initializeSockets(server);
-  const scheduler = new AlertScheduler();
 
   async function start() {
     if (env.NODE_ENV === 'test') {
@@ -19,8 +17,6 @@ export function startBackend(checks = new CheckScheduler()) {
       if (db?.name !== 'pulseops_test') throw new Error('Expected pulseops_test');
     }
     server.listen(env.PORT, () => {
-      if (env.CHECK_SCHEDULER_ENABLED) checks.start();
-      if (env.ALERT_SCHEDULER_ENABLED) scheduler.start();
       console.info(`PulseOps backend listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
     });
   }
@@ -28,11 +24,14 @@ export function startBackend(checks = new CheckScheduler()) {
     console.error({ event: 'server.start_failed' });
     process.exit(1);
   });
+  let closing = false;
   async function shutdown(signal: string): Promise<void> {
+    if (closing) return;
+    closing = true;
     console.info(`Received ${signal}. Shutting down gracefully...`);
-    const stopped = Promise.all([scheduler.stop(), checks.stop()]);
+    setTimeout(() => process.exit(1), env.WORKER_SHUTDOWN_MS).unref();
     sockets.close(async () => {
-      await stopped;
+      closeRedis();
       await prisma.$disconnect();
       process.exit(0);
     });

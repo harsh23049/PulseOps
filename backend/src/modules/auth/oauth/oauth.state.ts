@@ -1,3 +1,4 @@
+import { coordination, prefix } from '../../../infrastructure/redis/client';
 import crypto from 'node:crypto';
 import type { CookieOptions } from 'express';
 import jwt from 'jsonwebtoken';
@@ -12,18 +13,6 @@ const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 interface SignedOAuthStateClaims extends OAuthStatePayload {
   jti: string;
   type: 'oauth_state';
-}
-
-// Tracks consumed state JTIs in memory to prevent one-time-use replay even if
-// a client resends the same cookie outside a standard browser redirect.
-const consumedStateJtis = new Map<string, number>();
-
-function pruneConsumedStates(nowMs: number): void {
-  for (const [jti, expiresAtMs] of consumedStateJtis.entries()) {
-    if (expiresAtMs <= nowMs) {
-      consumedStateJtis.delete(jti);
-    }
-  }
 }
 
 export function getOAuthStateCookieOptions(): CookieOptions {
@@ -45,11 +34,14 @@ export function getClearOAuthStateCookieOptions(): CookieOptions {
   };
 }
 
-export function createOAuthTransaction(params: { flow: OAuthFlowType; userId?: string }): {
+export async function createOAuthTransaction(params: {
+  flow: OAuthFlowType;
+  userId?: string;
+}): Promise<{
   state: string;
   codeChallenge: string;
   cookieToken: string;
-} {
+}> {
   const state = crypto.randomBytes(32).toString('base64url');
   const codeVerifier = crypto.randomBytes(32).toString('base64url');
   const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
@@ -69,6 +61,9 @@ export function createOAuthTransaction(params: { flow: OAuthFlowType; userId?: s
     algorithm: 'HS256',
   });
 
+  await coordination((redis) =>
+    redis.set(prefix + ':oauth:' + jti, '1', 'PX', OAUTH_STATE_TTL_MS, 'NX'),
+  );
   return { state, codeChallenge, cookieToken };
 }
 
@@ -81,11 +76,11 @@ function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-export function consumeOAuthTransaction(params: {
+export async function consumeOAuthTransaction(params: {
   rawCookieToken: string | undefined;
   receivedState: string | undefined;
   expectedFlow: OAuthFlowType;
-}): OAuthStatePayload {
+}): Promise<OAuthStatePayload> {
   if (!params.rawCookieToken || !params.receivedState) {
     throw new AppError('OAuth state is missing', 400, 'OAUTH_STATE_MISSING');
   }
@@ -116,16 +111,9 @@ export function consumeOAuthTransaction(params: {
     throw new AppError('OAuth state mismatch', 401, 'OAUTH_STATE_MISMATCH');
   }
 
-  const nowMs = Date.now();
-  pruneConsumedStates(nowMs);
-
-  if (consumedStateJtis.has(decoded.jti)) {
+  // Positive grants fail closed if Redis loses a key.
+  if (!(await coordination((redis) => redis.getdel(prefix + ':oauth:' + decoded.jti))))
     throw new AppError('OAuth state has already been used', 401, 'OAUTH_STATE_REUSED');
-  }
-
-  const expMs = typeof decoded.exp === 'number' ? decoded.exp * 1000 : nowMs + OAUTH_STATE_TTL_MS;
-  consumedStateJtis.set(decoded.jti, expMs);
-
   return {
     state: decoded.state,
     codeVerifier: decoded.codeVerifier,

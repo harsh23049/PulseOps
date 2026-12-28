@@ -6,7 +6,6 @@ const envFile = process.env.NODE_ENV === 'test' ? '.env.test' : '.env';
 dotenv.config({ path: path.resolve(process.cwd(), envFile) });
 
 function parseTrustProxy(value: string): boolean | number {
-  if (value === 'true') return true;
   if (value === 'false') return false;
   return Number(value);
 }
@@ -20,6 +19,43 @@ const optionalNonEmptyString = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    REDIS_URL: z
+      .string()
+      .refine((value) => {
+        try {
+          const u = new URL(value);
+          return (
+            ['redis:', 'rediss:'].includes(u.protocol) &&
+            !!u.hostname &&
+            u.port !== '0' &&
+            !u.search &&
+            !u.hash &&
+            /^\/?\d*$/.test(u.pathname)
+          );
+        } catch {
+          return false;
+        }
+      }, 'Invalid Redis connection')
+      .default(
+        process.env.NODE_ENV === 'test' ? 'redis://127.0.0.1:6379/15' : 'redis://127.0.0.1:6379/0',
+      ),
+    QUEUE_NAMESPACE: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/)
+      .default('pulseops'),
+    RETENTION_ENABLED: z.enum(['true', 'false']).default('false'),
+    RETENTION_DRY_RUN: z.enum(['true', 'false']).default('true'),
+    JOB_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(4),
+    JOB_BACKOFF_MS: z.coerce.number().int().min(100).max(60000).default(1000),
+    JOB_HISTORY_LIMIT: z.coerce.number().int().min(1).max(5000).default(500),
+    JOB_HISTORY_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+    NOTIFICATION_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
+    WORKER_SHUTDOWN_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
+    MAINTENANCE_INTERVAL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+    RETENTION_BATCH_SIZE: z.coerce.number().int().min(1).max(2000).default(250),
+    TELEMETRY_RETENTION_DAYS: z.coerce.number().int().min(31).max(3650).default(45),
+    EVALUATION_RETENTION_DAYS: z.coerce.number().int().min(31).max(3650).default(90),
+    OBSERVATION_RETENTION_DAYS: z.coerce.number().int().min(31).max(3650).default(90),
     ALERT_SCHEDULER_ENABLED: z.enum(['true', 'false']).optional(),
     CHECK_SCHEDULER_ENABLED: z.enum(['true', 'false']).optional(),
     CHECK_POLL_MS: z.coerce.number().int().min(250).max(60000).default(1000),
@@ -54,8 +90,8 @@ const envSchema = z
       .transform((val) => (val === undefined ? undefined : val === 'true')),
     TRUST_PROXY: z
       .string()
-      .refine((v) => v === 'true' || v === 'false' || /^\d+$/.test(v), {
-        message: 'TRUST_PROXY must be true, false, or a non-negative integer hop count',
+      .refine((v) => v === 'false' || /^\d{1,2}$/.test(v), {
+        message: 'TRUST_PROXY must be false or a non-negative integer hop count',
       })
       .default('false'),
     RATE_LIMIT_WINDOW_MS: z.coerce

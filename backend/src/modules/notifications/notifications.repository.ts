@@ -21,6 +21,7 @@ export const notificationsRepository = {
       data: members.map((m) => ({
         userId: m.userId,
         recipientMemberId: m.id,
+        dispatchPending: true,
         incidentEventId: entry.id,
         type: 'INCIDENT',
         title: 'Incident ' + entry.type.toLowerCase().replaceAll('_', ' '),
@@ -32,6 +33,7 @@ export const notificationsRepository = {
   },
   async listForUser(params: { userId: string; unreadOnly: boolean; limit: number }) {
     return prisma.notification.findMany({
+      omit: { dispatchPending: true },
       where: {
         ...visible,
         userId: params.userId,
@@ -65,11 +67,13 @@ export const notificationsRepository = {
 
     if (updated.count === 0) {
       return prisma.notification.findFirst({
+        omit: { dispatchPending: true },
         where: { ...visible, id: notificationId, userId },
       });
     }
 
     return prisma.notification.findFirst({
+      omit: { dispatchPending: true },
       where: { ...visible, id: notificationId, userId },
     });
   },

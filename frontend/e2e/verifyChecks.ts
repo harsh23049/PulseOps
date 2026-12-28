@@ -60,6 +60,46 @@ export async function verifyChecks(page: Page, token: string) {
     const related = () => get(url + '/incidents');
     const results = () => get(url + '/results?limit=100');
     await wait('UP');
+    const control = async (action: string) => {
+      const response = await page.request.post('http://127.0.0.1:4018/' + action, {
+        headers: { authorization: process.env.PULSEOPS_CONTROL! },
+      });
+      expect(response.ok()).toBe(true);
+    };
+    await control('crash');
+    const count = (await results()).total;
+    await expect
+      .poll(async () => (await results()).total, { timeout: 10000 })
+      .toBeGreaterThan(count);
+    await control('offline');
+    try {
+      await expect
+        .poll(async () => (await page.request.get(api + '/health/ready')).status())
+        .toBe(503);
+      expect((await page.request.post(api + '/auth/login', { data: {} })).status()).toBe(503);
+      const before = (await results()).total;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      expect((await get(url)).state).toBe('UP');
+      expect((await results()).total).toBe(before);
+    } finally {
+      await control('online');
+    }
+    await expect
+      .poll(async () => (await page.request.get(api + '/health/ready')).status(), {
+        timeout: 10000,
+      })
+      .toBe(200);
+    const previous = (await results()).total;
+    await expect
+      .poll(async () => (await results()).total, { timeout: 15000 })
+      .toBeGreaterThan(previous);
+    expect((await get(url + '/analytics')).failed).toBe(0);
+    await control('restart');
+    const atRestart = (await results()).total;
+    await expect
+      .poll(async () => (await results()).total, { timeout: 10000 })
+      .toBeGreaterThan(atRestart);
+    console.info('Worker failover, Redis recovery and graceful restart passed');
     await click('Check details');
     await expect(card).toContainText('100.00%', { timeout: 10000 });
     await expect(card.locator('table')).toContainText('Success');

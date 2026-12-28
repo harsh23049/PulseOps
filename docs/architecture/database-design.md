@@ -72,3 +72,7 @@ Migration `20261227120000_incident_lifecycle` normalizes ownership through Alert
 Migration `20261227133000_health_checks` adds HealthCheck (environment, versioned configuration, due time, lease, streaks and cooldown) and HealthCheckResult (check, version, scheduled and execution times, expected and observed status, elapsed milliseconds, outcome, state, transition, skipped slots and notification suppression). Indexes cover due work, leases, environment and chronological history. The unique slot key is checkId, version and scheduledAt.
 
 The source constraint requires exactly the matching pair of alert or check foreign keys. Composite foreign keys verify each trigger belongs to its source. A second partial unique index prevents multiple unresolved incidents per health check. A unique resultId on IncidentEvent links transition evidence. Historical alert rows retain their identifiers, references, comments and inbox records. See [uptime monitoring](uptime-monitoring.md).
+
+## Migration 10
+
+`20261228095726_distributed_dispatch_retention` adds Notification.dispatchPending (false for historical rows) and an index over pending, creation time and ID. New incident notices set the bit in the domain transaction. Timestamp/ID indexes support chronological batches on TelemetryEvent.timestamp, AlertEvaluation.scheduledAt and HealthCheckResult.executedAt. No incident foreign keys or deletion rules changed. See [retention](distributed-workers.md) and [measurements](performance.md).

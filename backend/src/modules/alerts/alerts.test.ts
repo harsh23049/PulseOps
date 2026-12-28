@@ -427,3 +427,34 @@ it('starts once and drains the active batch before shutdown', async () => {
     vi.useRealTimers();
   }
 });
+
+it('retains the cutoff and bounds cleanup without crossing environments', async () => {
+  const { retain } = await import('../../jobs/retention');
+  const { env } = await import('../../config/env');
+  await Promise.all([-3, -2, -1, 0, 1].map((n) => sample(n)));
+  const when = at(env.TELEMETRY_RETENTION_DAYS * 86400);
+  const run = (dry: boolean, scope = environmentId) => retain(when, dry, 2, scope);
+  const count = () => db.telemetryEvent.count({ where: { environmentId } });
+  expect(await run(true)).toMatchObject({ telemetry: 2 });
+  expect(await run(false, otherEnv)).toMatchObject({ telemetry: 0 });
+  expect(await count()).toBe(5);
+  expect(await run(false)).toMatchObject({ telemetry: 2 });
+  expect(await run(false)).toMatchObject({ telemetry: 1 });
+  expect(await run(false)).toMatchObject({ telemetry: 0 });
+  expect(await count()).toBe(2);
+  expect(await db.telemetryEvent.count({ where: { environmentId, timestamp: now } })).toBe(1);
+});
+it('preserves active alert and transition evidence while pruning ordinary evaluations', async () => {
+  const { retain } = await import('../../jobs/retention');
+  const r = await create({ breachCount: 1, recoveryCount: 1, minSamples: 1 });
+  await sample(-1, 500);
+  await evaluateDue(r, now);
+  const clean = () => retain(at(400 * 86400), false, 10, environmentId);
+  expect(await clean()).toMatchObject({ evaluations: 0 });
+  for (const t of [5, 10]) {
+    await sample(t - 1);
+    await evaluateDue({ ...r, nextEvaluationAt: at(t) }, at(t));
+  }
+  expect(await clean()).toMatchObject({ evaluations: 1 });
+  expect(await db.alertEvent.count({ where: { ruleId: r.id } })).toBe(2);
+});

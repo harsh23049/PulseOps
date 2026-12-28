@@ -1,3 +1,4 @@
+import { io } from 'socket.io-client';
 import { verifyChecks } from './verifyChecks';
 import { verifyAlerts } from './verifyAlerts';
 import crypto from 'node:crypto';
@@ -65,6 +66,24 @@ test.describe('Workspace, Project & API Key Management E2E', () => {
     await expect(page.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
     await test.step('real scheduled HTTP probes drive uptime and incidents', () =>
       verifyChecks(page, token));
+    const client = io('http://127.0.0.1:4013', {
+      auth: { token },
+      transports: ['websocket'],
+      reconnection: false,
+    });
+    try {
+      await expect.poll(() => client.connected).toBe(true);
+      const headers = { authorization: 'Bearer ' + token };
+      expect(
+        (await page.request.post('http://localhost:4011/api/v1/auth/logout-all', { headers })).ok(),
+      ).toBe(true);
+      await expect.poll(() => client.connected).toBe(false);
+      expect(
+        (await page.request.get('http://localhost:4013/api/v1/auth/me', { headers })).status(),
+      ).toBe(401);
+    } finally {
+      client.disconnect();
+    }
   });
 
   test('renders read-only views for MEMBER role without project creation or API key controls', async ({

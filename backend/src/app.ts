@@ -1,3 +1,5 @@
+import { managementRateLimiter } from './middleware/rateLimiters';
+import { redisReady } from './infrastructure/redis/client';
 import { checksRouter } from './modules/health-checks/checks.routes';
 import { incidentsRouter } from './modules/incidents/incidents.routes';
 import { alertsRouter } from './modules/alerts/alerts.routes';
@@ -43,7 +45,14 @@ export function createApp(): express.Application {
       return res
         .status(503)
         .json({ success: false, error: { code: 'NOT_READY', message: 'Service unavailable' } });
+    const ready = await redisReady();
+    if (!ready && _req.path.endsWith('/ready'))
+      return res.status(503).json({
+        success: false,
+        error: { code: 'REDIS_UNAVAILABLE', message: 'Coordination unavailable' },
+      });
     return sendSuccess(res, {
+      redis: ready ? 'connected' : 'unavailable',
       status: 'ok',
       service: 'pulseops-backend',
       environment: env.NODE_ENV,
@@ -53,6 +62,11 @@ export function createApp(): express.Application {
   });
 
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/workspaces', (req, res, next) =>
+    ['POST', 'PATCH', 'DELETE', 'PUT'].includes(req.method)
+      ? managementRateLimiter(req, res, next)
+      : next(),
+  );
   app.use('/api/v1/workspaces/:workspaceId/incidents', incidentsRouter);
   app.use('/api/v1/notifications', notificationsRouter);
   app.use('/api/v1/invitations', invitationsRouter);

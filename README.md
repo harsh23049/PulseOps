@@ -11,7 +11,7 @@ pulseops/
 ├── sdk/node/           # Independent TypeScript Node.js/Express SDK (pulseops-node)
 ├── ai-service/         # Python + FastAPI AI Investigation & RAG Service
 ├── demo-customer-app/  # External sample Express app for end-to-end testing
-├── infrastructure/     # Docker Compose for local PostgreSQL
+├── infrastructure/     # Docker Compose for local PostgreSQL and Redis
 └── docs/               # Architecture, API specs, and ADRs
 ```
 
@@ -39,7 +39,7 @@ pulseops/
    npm install
    ```
 
-3. **Start PostgreSQL:**
+3. **Start PostgreSQL and Redis:**
 
    ```bash
    npm run db:up
@@ -49,9 +49,10 @@ pulseops/
 
    ```bash
    npm --workspace=@pulseops/backend run prisma:generate
+   npm -w @pulseops/backend exec -- prisma migrate deploy
    ```
 
-5. **Run frontend and backend in development:**
+5. **Run frontend, API and worker in development:**
 
    ```bash
    npm run dev
@@ -68,10 +69,10 @@ pulseops/
 
 ## Common Scripts
 
-- `npm run dev` — Start backend and frontend concurrently
-- `npm run build` — Build SDK, backend, and frontend
+- `npm run dev` — Start API, worker and frontend concurrently
+- `npm run build` — Build SDK, backend, frontend and demo
 - `npm run typecheck` — Run TypeScript typechecks across JS/TS workspaces
 - `npm run lint` — Run ESLint across the monorepo
 - `npm run format` — Format code with Prettier
 
-# PulseOps
+See [local infrastructure and testing](infrastructure/README.md) for the demo app, test database and worker commands.

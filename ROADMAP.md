@@ -9,8 +9,8 @@ Development roadmap for **PulseOps**, tracking completed milestones and upcoming
 3. **Phase 2 — Alert Rules and Detection Engine (completed).** Environment-scoped configuration, six metrics, persisted schedules, breach and recovery streaks, cooldown flags and history UI. See [design and verification](docs/architecture/alert-engine.md).
 4. **Phase 3 — Incident Management (completed).** Transactional breach handling, manual resolution, assignments, investigation notes, timeline, scoped inbox and React workflows. See [incident management](docs/architecture/incident-management.md).
 5. **Phase 4 — Scheduled Health Checks and Uptime Monitoring (completed).** [Secure HTTP probes](docs/architecture/uptime-monitoring.md), durable leases, observed availability, typed incident sources and the project uptime panel.
-6. **Phase 5 — Redis, BullMQ and Scalability (next).** Preserve the current lease, evidence, security and incident guarantees during distributed dispatch.
-7. **Later work.** Knowledge base and investigation tools. Plan retention, Google linking UI, live provider verification, bundle optimization and deployment separately.
+6. **Phase 5 — Redis, BullMQ and Scalability (completed).** [Distributed workers](docs/architecture/distributed-workers.md), expiring OAuth grants, shared quotas, session revocation, durable inbox dispatch and opt-in retention.
+7. **Phase 6 next.** Knowledge base and RAG, followed by investigation tools. Plan retention tuning, Google linking UI, live provider verification, bundle optimization and deployment separately.
 
 ## Original development phases
 
@@ -23,7 +23,7 @@ The original numbering below preserves historical references. Use the delivery s
 - **Phase 4 — Node.js SDK & Telemetry Pipeline:** `pulseops-node` SDK, `TelemetryEvent` schema, `POST /api/v1/telemetry/ingest`, SQL monitoring aggregations, Recharts dashboard, `demo-customer-app`. _(Completed)_
 - **Phase 5 — Health Checks, Alert Rules & Incident Management:** Scheduled uptime checks, threshold/anomaly alert rules, incident lifecycle (`OPEN` -> `ACKNOWLEDGED` -> `RESOLVED`), comments/timeline, real-time Socket.IO incident updates. _(Threshold rules, incidents and scheduled uptime checks delivered. Anomaly detection remains deferred.)_
 - **Phase 6 — Knowledge Base (RAG) & AI Investigation Service:** Document upload/chunking, Qdrant vector indexing, FastAPI + Gemini investigation agent with telemetry/runbook tools and guardrails. _(Pending)_
-- **Phase 7 — Production Hardening & Deployment:** Redis-backed rate limiting/queues, telemetry retention/TTL cleanup, CI/CD (`.github/workflows/`), bundle code-splitting. _(Pending)_
+- **Phase 7 — Production Hardening & Deployment:** Capacity planning, retention tuning, deployment automation (`.github/workflows/`), bundle code-splitting. _(Pending)_
 
 ## Completed Milestones
 
@@ -37,21 +37,17 @@ The original numbering below preserves historical references. Use the delivery s
 8. Alert Rules and Incident Management (Backend + Frontend).
 
 9. Scheduled HTTP checks, uptime analytics and incident integration.
+10. Distributed processing and [retention benchmarks](docs/architecture/performance.md).
 
 ## Remaining Milestones
 
-1. **Redis, BullMQ and Scalability**
-2. **Knowledge Base Runbook Upload & Qdrant RAG Pipeline (`backend` + `ai-service`)**
-3. **AI Incident Investigation Assistant (FastAPI + Gemini)**
-4. **Production Hardening (Redis, Telemetry Retention Jobs, CI/CD)**
+1. Knowledge base and workspace-scoped runbook retrieval.
+2. AI incident investigations.
+3. Production hardening, egress enforcement and deployment automation.
 
-## Acceptance Criteria for Upcoming Features
+## Acceptance criteria for upcoming features
 
-### Delivery Phase 5
-
-- Coordinate work across instances while preserving tenant quotas, stale-worker rejection and exactly one committed result per scheduled identity.
-
-### Phase 6 (Knowledge Base & AI Investigation)
+### Phase 6 and later investigations
 
 - Teams can upload markdown/text runbooks scoped to a workspace/project; documents are chunked and indexed into Qdrant by `ai-service`.
 - Triggering an AI investigation on an incident passes sanitized telemetry summaries, timeline context, and retrieved RAG chunks to Gemini and returns structured root-cause hypotheses and next troubleshooting steps without leaking tenant data across workspaces.

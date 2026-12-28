@@ -2,7 +2,7 @@
 
 ## Detection and durability
 
-The existing scheduler calls `evaluateDue` in `backend/src/modules/alerts/evaluation.service.ts`. Telemetry ingestion only records samples. Each due rule is locked by ID, configuration version and scheduled slot using PostgreSQL FOR UPDATE SKIP LOCKED. Within this transaction `incidents/detection.ts` processes a new AlertEvent before advancing the schedule. Trigger severity, detection time and the linked immutable evaluation preserve the original comparison, samples, value and window even across rule edits.
+The BullMQ alert worker calls `evaluateDue` in `backend/src/modules/alerts/evaluation.service.ts`. Telemetry ingestion only records samples. Each due rule is locked by ID, configuration version and scheduled slot using PostgreSQL FOR UPDATE SKIP LOCKED. Within this transaction `incidents/detection.ts` processes a new AlertEvent before advancing the schedule. Trigger severity, detection time and the linked immutable evaluation preserve the original comparison, samples, value and window even across rule edits.
 
 A transaction commits the evaluation, alert transition, incident, timeline and inbox together. Rollback leaves the persisted claim due across process restarts. The scheduler can coalesce missed slots, so retrying an evaluation may sample a later window. There is no committed new transition awaiting a separate process. A partial unique index permits one unresolved incident per rule. Unique trigger and timeline event links prevent duplicate processing. An incident row lock orders condition updates against version-checked user edits. The timeline uses a database sequence for ordering, including multiple entries in one transaction.
 
@@ -18,7 +18,7 @@ Reconfiguration, disable and archive reset monitoring without inventing a recove
 
 All current workspace members, including the actor, receive breach, repeat breach, severity change, recovery and resolution notices. Assignment goes only to the new assignee. No notice for acknowledgement, comments, unassignment or source resets. Cooldown suppresses only the corresponding breach notice. A unique event and user pair guards the inbox. Socket delivery runs after commit with a fresh membership and active session check. Only notification data goes to the authenticated user room. Clients refetch on connection and push. Background changes without a notice appear on the next incident query refresh (30 seconds in a visible tab). Reopen the inbox after a missed push.
 
-Fan-out cost grows with workspace size. Socket rooms remain process-local. No external delivery, retention jobs or distributed queue. Keep evidence until a retention policy handles its dependent history. A future queue can dispatch due claims to the same transactional evaluator.
+Fan-out cost grows with workspace size. [Redis coordination](distributed-workers.md) distributes session revocations and post-commit inbox IDs. Each API reauthorizes local recipients. Pending inbox rows survive queue loss. Retention excludes linked evidence. External delivery remains deferred.
 
 ## Health check sources
 

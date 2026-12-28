@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { createAdapter } from '@socket.io/redis-adapter';
+import { connection, coordination, prefix } from '../infrastructure/redis/client';
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { prisma } from '../infrastructure/database/prisma';
@@ -5,6 +8,11 @@ import { env } from '../config/env';
 import { verifyAccessToken } from '../modules/auth/auth.crypto';
 import type { NotificationDto } from '../modules/notifications/notifications.types';
 
+const channel = prefix + ':inbox';
+const sender = randomUUID();
+export function hasSockets() {
+  return !!io;
+}
 // Close the race between a pending database read and a local logout.
 const pending = new Set<{ userId: string; sid: string; revoked: boolean }>();
 let io: Server | null = null;
@@ -25,6 +33,37 @@ export function initializeSockets(httpServer: HttpServer): Server {
     },
   });
 
+  const server = io;
+  const pub = connection(),
+    sub = connection(true);
+  void pub.connect().catch(() => console.warn({ event: 'socket.publisher_unavailable' }));
+  let closed = false;
+  // The adapter fires commands without awaiting them, including during shutdown.
+  for (const client of [pub, sub]) {
+    const send = client.sendCommand.bind(client);
+    client.sendCommand = (command, stream) => {
+      const result = send(command, stream);
+      void Promise.resolve(result).catch(() => {
+        if (!closed) console.warn({ event: 'socket.redis_error' });
+      });
+      return result;
+    };
+  }
+  server.adapter(createAdapter(pub, sub, { key: prefix + ':socket' }));
+  sub.on('message', (topic, message) => {
+    if (topic !== channel) return;
+    const [source, id] = message.split('|');
+    if (source !== sender && id) void localDelivery(server, id);
+  });
+  void sub.subscribe(channel).catch(() => console.warn({ event: 'socket.subscribe_failed' }));
+  const timer = setInterval(() => void revalidate(server), 5000);
+  httpServer.once('close', () => {
+    closed = true;
+    clearInterval(timer);
+    if (io === server) io = null;
+    pub.disconnect();
+    sub.disconnect();
+  });
   io.use(async (socket, next) => {
     const authToken = socket.handshake.auth?.token;
     const headerAuth = socket.handshake.headers.authorization;
@@ -97,30 +136,72 @@ export function initializeSockets(httpServer: HttpServer): Server {
   return io;
 }
 
-export function emitNotificationToUser(
-  userId: string,
-  notification: NotificationDto,
-  activeFamilies?: ReadonlySet<string>,
-): void {
-  if (!io) {
-    return;
-  }
+async function revalidate(server: Server) {
+  const sockets = [...server.sockets.sockets.values()];
+  if (!sockets.length) return;
   try {
-    const room = getUserRoom(userId);
-    // A delayed event loop may dispatch before the expiration timer runs.
-    for (const id of io.sockets.adapter.rooms.get(room) ?? []) {
-      const socket = io.sockets.sockets.get(id);
+    const sessions = await prisma.userSession.findMany({
+      where: {
+        sessionFamilyId: { in: sockets.map((s) => s.data.sessionFamilyId) },
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { sessionFamilyId: true, userId: true },
+    });
+    const valid = new Set(sessions.map((s) => s.userId + ':' + s.sessionFamilyId));
+    for (const s of sockets)
+      if (!valid.has(s.data.userId + ':' + s.data.sessionFamilyId)) s.disconnect(true);
+  } catch {
+    console.warn({ event: 'socket.revalidation_failed' });
+  }
+}
+async function localDelivery(server: Server, id: string) {
+  try {
+    const row = await prisma.notification.findFirst({
+      where: {
+        id,
+        OR: [
+          { type: { not: 'INCIDENT' } },
+          { recipientMember: { workspace: { archivedAt: null } } },
+        ],
+      },
+      omit: { dispatchPending: true },
+      include: {
+        user: {
+          select: {
+            sessions: {
+              where: { revokedAt: null, expiresAt: { gt: new Date() } },
+              select: { sessionFamilyId: true, expiresAt: true },
+            },
+          },
+        },
+      },
+    });
+    if (!row) return;
+    const { user, ...notification } = row;
+    const active = new Set(
+      user.sessions.filter((s) => +s.expiresAt > Date.now()).map((s) => s.sessionFamilyId),
+    );
+    const room = getUserRoom(row.userId);
+    for (const key of server.sockets.adapter.rooms.get(room) ?? []) {
+      const socket = server.sockets.sockets.get(key);
       if (
         socket &&
-        (socket.data.expiresAt <= Date.now() ||
-          (activeFamilies && !activeFamilies.has(socket.data.sessionFamilyId)))
+        (socket.data.expiresAt <= Date.now() || !active.has(socket.data.sessionFamilyId))
       )
         socket.disconnect(true);
     }
-    io.to(room).emit('notification:created', { notification });
-  } catch (err) {
-    // Best-effort real-time delivery; HTTP APIs remain the source of truth.
-    console.error('Failed to emit socket notification', err);
+    server.to(room).local.emit('notification:created', { notification });
+  } catch {
+    console.error({ event: 'socket.delivery_failed' });
+  }
+}
+export async function emitNotificationToUser(_userId: string, notification: NotificationDto) {
+  if (io) await localDelivery(io, notification.id);
+  try {
+    return (await coordination((r) => r.publish(channel, sender + '|' + notification.id))) > 0;
+  } catch {
+    return false;
   }
 }
 
