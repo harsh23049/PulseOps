@@ -4,16 +4,16 @@
 
 PulseOps helps engineering teams monitor backend APIs, detect failures and latency degradation, manage incidents, and investigate root causes using an AI assistant backed by real telemetry and workspace-isolated documentation (RAG).
 
-The current implementation runs [API and worker processes](distributed-workers.md) from one backend package with PostgreSQL, Redis and BullMQ. FastAPI exposes health only. Knowledge base, AI and retrieval flows below describe planned architecture.
+The current implementation runs [API and worker processes](distributed-workers.md) from one backend package with PostgreSQL, Redis and BullMQ. FastAPI performs [knowledge processing and retrieval](knowledge-base.md) with local MiniLM and Qdrant. Gemini, agent and investigation flows below remain planned.
 
 ## 2. Monorepo Components
 
 | Component             | Path                 | Stack                                                                             | Role                                                                                                  |
 | --------------------- | -------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Frontend**          | `frontend/`          | React, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts, Socket.IO Client | Developer dashboard, project/API-key management, incident UI, Knowledge Base, AI chat                 |
+| **Frontend**          | `frontend/`          | React, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts, Socket.IO Client | Developer dashboard, project/API-key management, incident UI, Knowledge Base                 |
 | **Core Backend**      | `backend/`           | Node.js, Express, TypeScript, Prisma, PostgreSQL, Socket.IO, Zod                  | Modular monolith owning auth, multi-tenancy, ingestion, metrics, health checks, alerts, and incidents |
 | **Node.js SDK**       | `sdk/node/`          | TypeScript (`pulseops-sdk`)                                                       | Express middleware that captures sanitized HTTP telemetry and sends it asynchronously                 |
-| **AI Service**        | `ai-service/`        | Python, FastAPI, Pydantic, Gemini API, Qdrant                                     | Runs Gemini tool-calling investigations and workspace-scoped document chunking/retrieval              |
+| **AI Service**        | `ai-service/`        | Python, FastAPI, Pydantic, ONNX Runtime, Qdrant                                     | Runs workspace-scoped document chunking and semantic retrieval              |
 | **Demo Customer App** | `demo-customer-app/` | Node.js, Express, TypeScript                                                      | External sample backend used to generate real telemetry end-to-end                                    |
 
 > **Current Status:** The monorepo foundation, environment validation, Prisma connection, and `/api/v1/health` (backend) + `/health` (AI service) endpoints are initialized. Feature modules are being built incrementally by milestone.

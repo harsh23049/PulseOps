@@ -1,3 +1,5 @@
+import { dueKnowledge, processKnowledge } from '../modules/knowledge-base/processing';
+import { storage } from '../modules/knowledge-base/storage';
 import { Job, Queue, Worker, UnrecoverableError } from 'bullmq';
 import { z } from 'zod';
 import { env } from '../config/env';
@@ -19,6 +21,7 @@ const schedule = z
 const inbox = z.object({ id: z.string().uuid() }).strict();
 const maintenance = z.object({ bucket: z.number().int().nonnegative() }).strict();
 const queues = {
+  knowledge: env.KNOWLEDGE_CONCURRENCY,
   alerts: env.ALERT_CONCURRENCY,
   checks: env.CHECK_CONCURRENCY,
   notifications: env.NOTIFICATION_CONCURRENCY,
@@ -50,9 +53,11 @@ function parse<T>(schema: z.ZodType<T>, job: Job) {
 }
 export async function processJob(kind: Kind, job: Job, execute = probe) {
   const now = new Date();
+  if (kind === 'knowledge') return processKnowledge(parse(inbox, job).id);
   if (kind === 'notifications') return dispatchNotification(parse(inbox, job).id);
   if (kind === 'maintenance') {
     parse(maintenance, job);
+    if (env.KNOWLEDGE_SECRET) await storage.sweep();
     if (env.RETENTION_ENABLED === 'true') await retain(now, env.RETENTION_DRY_RUN === 'true');
     await coordination((r) => r.set(prefix + ':maintenance', now.toISOString()));
     return;
@@ -158,6 +163,10 @@ export function dispatcher(queue: Queue) {
   return async (now = new Date()) => {
     const cutoff: Date = cursor?.cutoff ?? now;
     const kind = queue.name;
+    if (kind === 'knowledge') {
+      if (env.KNOWLEDGE_SECRET) await enqueue(queue, await dueKnowledge(now));
+      return;
+    }
     if (kind === 'maintenance') {
       const current = Math.floor(+now / (env.MAINTENANCE_INTERVAL_SECONDS * 1000));
       if (bucket !== current) {

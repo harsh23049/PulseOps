@@ -26,11 +26,13 @@ export async function startWorker(execute = probe) {
   if (env.NODE_ENV === 'test' && db.name !== 'pulseops_test') throw Error('Expected pulseops_test');
   const redis = connection(true);
   const active = kinds.filter((k) =>
-    k === 'checks'
-      ? env.CHECK_SCHEDULER_ENABLED
-      : k === 'alerts'
-        ? env.ALERT_SCHEDULER_ENABLED
-        : true,
+    k === 'knowledge'
+      ? !!env.KNOWLEDGE_SECRET
+      : k === 'checks'
+        ? env.CHECK_SCHEDULER_ENABLED
+        : k === 'alerts'
+          ? env.ALERT_SCHEDULER_ENABLED
+          : true,
   );
   const queues = active.map((k) => producer(k, redis));
   const workers = active.map((k) =>

@@ -100,6 +100,12 @@ export function AppShell({ children, onVerifySession, isVerifyingSession }: AppS
                   Incidents
                 </Link>
                 <Link
+                  to={`/workspaces/${workspaceId}/knowledge`}
+                  className={`rounded-md px-2.5 py-1.5 ${location.pathname.includes('/knowledge') ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                >
+                  Knowledge base
+                </Link>
+                <Link
                   to={`/workspaces/${workspaceId}/members`}
                   className={`rounded-md px-2.5 py-1.5 transition ${
                     location.pathname.includes('/members')

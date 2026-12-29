@@ -9,9 +9,9 @@ pulseops/
 ├── frontend/           # React + TypeScript + Vite + Tailwind CSS
 ├── backend/            # Node.js + Express + Prisma + Socket.IO (Modular Monolith)
 ├── sdk/node/           # Independent TypeScript Node.js/Express SDK (pulseops-node)
-├── ai-service/         # Python + FastAPI AI Investigation & RAG Service
+├── ai-service/         # FastAPI document processing and semantic retrieval
 ├── demo-customer-app/  # External sample Express app for end-to-end testing
-├── infrastructure/     # Docker Compose for local PostgreSQL and Redis
+├── infrastructure/     # Docker Compose for PostgreSQL, Redis and Qdrant
 └── docs/               # Architecture, API specs, and ADRs
 ```
 
@@ -19,7 +19,7 @@ pulseops/
 
 - Node.js >= 20
 - npm >= 10
-- Python >= 3.11
+- Python 3.14 (tested on macOS and Linux CI)
 - Docker & Docker Compose
 
 ## Getting Started
@@ -39,7 +39,7 @@ pulseops/
    npm install
    ```
 
-3. **Start PostgreSQL and Redis:**
+3. **Start PostgreSQL, Redis and Qdrant:**
 
    ```bash
    npm run db:up
@@ -52,20 +52,25 @@ pulseops/
    npm -w @pulseops/backend exec -- prisma migrate deploy
    ```
 
-5. **Run frontend, API and worker in development:**
+5. **Prepare knowledge processing**
+
+   Generate a random 32-byte secret using a password manager. Set the same KNOWLEDGE_SECRET in ignored backend/.env and ai-service/.env. Keep it out of frontend configuration. The API disables knowledge writes without it. FastAPI requires it.
+
+   ```bash
+   cd ai-service
+   python3.14 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
+   .venv/bin/python download_model.py
+   .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+   ```
+
+6. **Run frontend, API and worker from the root in another terminal**
 
    ```bash
    npm run dev
    ```
 
-6. **Run AI service (in a separate terminal):**
-   ```bash
-   cd ai-service
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   uvicorn app.main:app --reload --port 8000
-   ```
+   Open a workspace and select Knowledge base. See [ingestion, security and evaluation](docs/architecture/knowledge-base.md).
 
 ## Common Scripts
 

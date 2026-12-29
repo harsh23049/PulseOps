@@ -76,3 +76,7 @@ The source constraint requires exactly the matching pair of alert or check forei
 ## Migration 10
 
 `20261228095726_distributed_dispatch_retention` adds Notification.dispatchPending (false for historical rows) and an index over pending, creation time and ID. New incident notices set the bit in the domain transaction. Timestamp/ID indexes support chronological batches on TelemetryEvent.timestamp, AlertEvaluation.scheduledAt and HealthCheckResult.executedAt. No incident foreign keys or deletion rules changed. See [retention](distributed-workers.md) and [measurements](performance.md).
+
+## Migration 11
+
+`20261228102700_knowledge` adds KnowledgeDocument, KnowledgeDocumentVersion, KnowledgeChunk and DocumentProcessingJob. Composite foreign keys bind project to workspace and environment to project. A check forbids environment scope without a project. A document has a unique storage reference, uploader, scope, archive timestamp, latest generation and nullable active number. Version numbers are unique per document and sequences unique per version. Processing jobs track attempts, due times, leases and completion. The unfinished-job index supports reconciliation. See [knowledge lifecycle](knowledge-base.md).

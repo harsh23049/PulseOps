@@ -7,16 +7,21 @@ interface AuthRateLimiterOptions {
   limit?: number;
   windowMs?: number;
   message: string;
+  byWorkspace?: boolean;
 }
 
 export function createAuthRateLimiter({
   limit = 10,
   windowMs = env.RATE_LIMIT_WINDOW_MS,
   message,
+  byWorkspace = false,
 }: AuthRateLimiterOptions) {
   return rateLimit({
     windowMs,
     limit,
+    ...(byWorkspace
+      ? { keyGenerator: (req: import('express').Request) => req.workspaceContext!.workspaceId }
+      : {}),
     store: {
       async increment(ip: string) {
         const key =

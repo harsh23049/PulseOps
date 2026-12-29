@@ -1,3 +1,4 @@
+import { knowledgeStack } from './knowledgeStack';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -14,6 +15,7 @@ async function main() {
   const upstream = new URL(env.REDIS_URL);
   if (upstream.protocol !== 'redis:' || !['127.0.0.1', 'localhost'].includes(upstream.hostname))
     throw Error('Requires local test Redis');
+  const knowledge = await knowledgeStack();
   let paused = false;
   const sockets = new Set<net.Socket>();
   const proxy = net.createServer((socket) => {
@@ -58,7 +60,15 @@ async function main() {
   const control = http.createServer(async (req, res) => {
     if (req.method !== 'POST' || req.headers.authorization !== process.env.PULSEOPS_CONTROL)
       return res.writeHead(403).end();
-    if (req.url === '/crash') {
+    if (req.url?.startsWith('/vectors'))
+      return res.end(JSON.stringify(await knowledge.control(req.url)));
+    if (req.url === '/workers-stop') {
+      for (const n of nodes.slice(2)) n.child.kill('SIGTERM');
+      await Promise.all(nodes.slice(2).map((n) => n.done));
+    } else if (req.url === '/workers-start') {
+      nodes[2] = launch('worker', '4014');
+      nodes[3] = launch('worker', '4015');
+    } else if (req.url === '/crash') {
       if (!nodes[2].child.kill('SIGKILL')) return res.writeHead(409).end();
       await nodes[2].done;
     } else if (req.url === '/restart') {
@@ -84,6 +94,7 @@ async function main() {
     await Promise.all(nodes.map((n) => n.done));
     proxy.close();
     await cleanupRedis();
+    await knowledge.close();
   }
   process.on('SIGTERM', () => void stop());
   process.on('SIGINT', () => void stop());

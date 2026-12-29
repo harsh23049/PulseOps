@@ -1,3 +1,4 @@
+import { knowledgeRouter } from './modules/knowledge-base/knowledge.routes';
 import { managementRateLimiter } from './middleware/rateLimiters';
 import { redisReady } from './infrastructure/redis/client';
 import { checksRouter } from './modules/health-checks/checks.routes';
@@ -67,6 +68,7 @@ export function createApp(): express.Application {
       ? managementRateLimiter(req, res, next)
       : next(),
   );
+  app.use('/api/v1/workspaces/:workspaceId/knowledge', knowledgeRouter);
   app.use('/api/v1/workspaces/:workspaceId/incidents', incidentsRouter);
   app.use('/api/v1/notifications', notificationsRouter);
   app.use('/api/v1/invitations', invitationsRouter);

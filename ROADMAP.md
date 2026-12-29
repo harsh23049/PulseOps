@@ -10,7 +10,8 @@ Development roadmap for **PulseOps**, tracking completed milestones and upcoming
 4. **Phase 3 — Incident Management (completed).** Transactional breach handling, manual resolution, assignments, investigation notes, timeline, scoped inbox and React workflows. See [incident management](docs/architecture/incident-management.md).
 5. **Phase 4 — Scheduled Health Checks and Uptime Monitoring (completed).** [Secure HTTP probes](docs/architecture/uptime-monitoring.md), durable leases, observed availability, typed incident sources and the project uptime panel.
 6. **Phase 5 — Redis, BullMQ and Scalability (completed).** [Distributed workers](docs/architecture/distributed-workers.md), expiring OAuth grants, shared quotas, session revocation, durable inbox dispatch and opt-in retention.
-7. **Phase 6 next.** Knowledge base and RAG, followed by investigation tools. Plan retention tuning, Google linking UI, live provider verification, bundle optimization and deployment separately.
+7. **Phase 6 — Knowledge base and RAG infrastructure.** [Document lifecycle and semantic retrieval](docs/architecture/knowledge-base.md) delivered.
+8. **Phase 7 next.** AI-powered incident investigation. Plan retention tuning, Google linking UI, live provider verification, bundle optimization and deployment separately.
 
 ## Original development phases
 
@@ -39,15 +40,16 @@ The original numbering below preserves historical references. Use the delivery s
 9. Scheduled HTTP checks, uptime analytics and incident integration.
 10. Distributed processing and [retention benchmarks](docs/architecture/performance.md).
 
+11. Workspace, project and environment knowledge ingestion, reindexing and retrieval.
+
 ## Remaining Milestones
 
-1. Knowledge base and workspace-scoped runbook retrieval.
-2. AI incident investigations.
-3. Production hardening, egress enforcement and deployment automation.
+1. AI incident investigations.
+2. Production hardening, egress enforcement and deployment automation.
 
 ## Acceptance criteria for upcoming features
 
-### Phase 6 and later investigations
+### Phase 7 investigations
 
-- Teams can upload markdown/text runbooks scoped to a workspace/project; documents are chunked and indexed into Qdrant by `ai-service`.
+- Reuse permission-checked evidence retrieval, preserving citations and explicitly handling insufficient evidence.
 - Triggering an AI investigation on an incident passes sanitized telemetry summaries, timeline context, and retrieved RAG chunks to Gemini and returns structured root-cause hypotheses and next troubleshooting steps without leaking tenant data across workspaces.

@@ -2,6 +2,14 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Delivery Phase 6 — Knowledge base and RAG infrastructure
+
+React, Express and BullMQ now support scoped document upload, status, previews, reindexing, archival and semantic search. FastAPI processes text, Markdown and text PDFs with local all-MiniLM-L6-v2 and Qdrant. Knowledge processing needs a private shared volume, the same KNOWLEDGE_SECRET on the three server processes, and cached model files. See [setup](README.md), [API](docs/api/knowledge.md) and [security, recovery and evaluation](docs/architecture/knowledge-base.md).
+
+The real-model engineering evaluation achieved 0.80 Recall@3 and 0.80 MRR@3 on five positive queries. The connection-pool paraphrase missed. The real Playwright flow covers a stopped worker pool, Qdrant outage, cross-scope filtering, escaped malicious text, reindex, failed PDF retry and archival. Phase 7 investigation, LLM safeguards and production operations are pending.
+
+Local verification passed 195 npm tests (10 SDK, 170 backend and 15 Playwright) and 17 Python tests, up from 183 automated tests in Phase 5. All four builds and typechecks passed, as did ESLint and Ruff lint and format checks. Both pulseops and pulseops_test have 11 migrations applied. After the browser run, all six test documents were archived with no chunks, unfinished jobs or test collections remaining.
+
 ## Delivery Phase 5 — Redis, BullMQ and scalability
 
 The modular backend now runs as API and worker processes. PostgreSQL remains authoritative. Redis 7.4.7 coordinates rate limits, OAuth one-time grants, Socket.IO and four BullMQ queues. Workers rediscover due rules, checks and pending notifications. Migration 10 adds the notification dispatch flag and indexes. Retention defaults off and dry run defaults on. See [startup](infrastructure/README.md), [contracts and recovery](docs/architecture/distributed-workers.md) and [measurements](docs/architecture/performance.md).
@@ -85,9 +93,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 
 ### Scaffolded / Planned (Not Yet Implemented)
 
-- **Backend empty module folders:** `knowledge-base/`, `ai-investigation/`, `users/` (only `.gitkeep` or unimplemented), plus `infrastructure/redis/`, `email/`, `storage/`.
-- **Frontend empty module folders:** `knowledge-base/`, `ai-investigation/`.
-- **AI Service (`ai-service/app/`):** Only `main.py` (`/health`) and `config.py` are implemented; `agents/`, `rag/`, `tools/`, `guardrails/`, `services/` are `.gitkeep` placeholders.
+- Investigation orchestration, Gemini and investigation tools remain future work. The Python retrieval modules are implemented in `ai-service/app/rag`.
 
 ## 3. Key Architectural Decisions & Reasoning
 
@@ -99,7 +105,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 
 ## 4. Database Design (`backend/prisma/schema.prisma`)
 
-Applied migrations (9 total, synced on `pulseops` and `pulseops_test`):
+Applied migrations (11 total, synced on `pulseops` and `pulseops_test`):
 
 1. `20261207085557_init_core_tenant_and_environment_api_keys`: `User`, `Workspace`, `WorkspaceMember`, `Project`, `ProjectEnvironment`, `ProjectApiKey`.
 2. `20261207110106_add_auth_oauth_and_sessions`: `OAuthAccount`, `UserSession`, nullable `User.passwordHash`.
@@ -111,6 +117,9 @@ Applied migrations (9 total, synced on `pulseops` and `pulseops_test`):
 7. `20261227112624_environment_alerts` adds AlertRule, AlertEvaluation and AlertEvent.
 8. `20261227120000_incident_lifecycle` adds Incident, IncidentEvent, IncidentComment and notification links.
 9. `20261227133000_health_checks` adds HealthCheck, HealthCheckResult and constrained incident source and evidence links.
+
+10. `20261228095726_distributed_dispatch_retention` adds the notification dispatch flag and retention indexes.
+11. `20261228102700_knowledge` adds scoped documents, versions, chunks and processing jobs.
 
 ## 5. Important Files & Responsibilities
 

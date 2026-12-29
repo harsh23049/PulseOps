@@ -33,17 +33,18 @@ enum NotificationType {
 }
 
 model User {
-  acknowledgements Incident[]        @relation("AcknowledgedBy")
-  resolutions      Incident[]        @relation("ResolvedBy")
+  knowledge        KnowledgeDocument[]
+  acknowledgements Incident[]          @relation("AcknowledgedBy")
+  resolutions      Incident[]          @relation("ResolvedBy")
   incidentEvents   IncidentEvent[]
   comments         IncidentComment[]
-  id               String            @id @default(uuid()) @db.Uuid
-  name             String            @db.VarChar(120)
-  email            String            @unique @db.VarChar(255)
-  passwordHash     String?           @map("password_hash")
-  emailVerified    Boolean           @default(false) @map("email_verified")
-  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String              @id @default(uuid()) @db.Uuid
+  name             String              @db.VarChar(120)
+  email            String              @unique @db.VarChar(255)
+  passwordHash     String?             @map("password_hash")
+  emailVerified    Boolean             @default(false) @map("email_verified")
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships         WorkspaceMember[]
   oauthAccounts       OAuthAccount[]
@@ -88,12 +89,13 @@ model UserSession {
 }
 
 model Workspace {
-  id         String    @id @default(uuid()) @db.Uuid
-  name       String    @db.VarChar(120)
-  slug       String    @unique @db.VarChar(100)
-  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  knowledge  KnowledgeDocument[]
+  id         String              @id @default(uuid()) @db.Uuid
+  name       String              @db.VarChar(120)
+  slug       String              @unique @db.VarChar(100)
+  archivedAt DateTime?           @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   members         WorkspaceMember[]
   projects        Project[]
@@ -176,37 +178,41 @@ model WorkspaceMember {
 }
 
 model Project {
-  id          String    @id @default(uuid()) @db.Uuid
-  workspaceId String    @map("workspace_id") @db.Uuid
-  name        String    @db.VarChar(120)
-  slug        String    @db.VarChar(100)
-  description String?   @db.VarChar(500)
-  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(3)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  knowledge   KnowledgeDocument[]
+  id          String              @id @default(uuid()) @db.Uuid
+  workspaceId String              @map("workspace_id") @db.Uuid
+  name        String              @db.VarChar(120)
+  slug        String              @db.VarChar(100)
+  description String?             @db.VarChar(500)
+  archivedAt  DateTime?           @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   workspace       Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   environments    ProjectEnvironment[]
   telemetryEvents TelemetryEvent[]
 
+  @@unique([workspaceId, id])
   @@unique([workspaceId, slug])
   @@index([workspaceId, archivedAt])
   @@map("projects")
 }
 
 model ProjectEnvironment {
+  knowledge    KnowledgeDocument[]
   healthChecks HealthCheck[]
   alertRules   AlertRule[]
-  id           String          @id @default(uuid()) @db.Uuid
-  projectId    String          @map("project_id") @db.Uuid
+  id           String              @id @default(uuid()) @db.Uuid
+  projectId    String              @map("project_id") @db.Uuid
   type         EnvironmentType
-  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   project         Project          @relation(fields: [projectId], references: [id], onDelete: Restrict)
   apiKeys         ProjectApiKey[]
   telemetryEvents TelemetryEvent[]
 
+  @@unique([projectId, id])
   @@unique([projectId, type])
   @@map("project_environments")
 }
@@ -584,4 +590,98 @@ model HealthCheckResult {
   @@index([executedAt, id])
   @@index([checkId, executedAt])
   @@map("health_check_results")
+}
+
+enum KnowledgeCategory {
+  RUNBOOK
+  ARCHITECTURE
+  INCIDENT_REPORT
+  TROUBLESHOOTING
+  API_DOCUMENTATION
+  GENERAL
+}
+
+enum KnowledgeState {
+  QUEUED
+  PROCESSING
+  READY
+  FAILED
+  DELETING
+  ARCHIVED
+}
+
+model KnowledgeDocument {
+  id            String                     @id @default(uuid()) @db.Uuid
+  workspaceId   String                     @db.Uuid
+  projectId     String?                    @db.Uuid
+  environmentId String?                    @db.Uuid
+  workspace     Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  project       Project?                   @relation(fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction)
+  environment   ProjectEnvironment?        @relation(fields: [projectId, environmentId], references: [projectId, id], onDelete: Restrict, onUpdate: NoAction)
+  userId        String                     @db.Uuid
+  uploader      User                       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  title         String
+  category      KnowledgeCategory
+  filename      String
+  mime          String
+  bytes         Int
+  checksum      String
+  storageKey    String                     @unique @db.Uuid
+  generation    Int                        @default(1)
+  active        Int?
+  state         KnowledgeState             @default(QUEUED)
+  archivedAt    DateTime?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+  versions      KnowledgeDocumentVersion[]
+
+  @@index([workspaceId, archivedAt, createdAt, id])
+  @@index([workspaceId, checksum])
+}
+
+model KnowledgeDocumentVersion {
+  id         String                  @id @default(uuid()) @db.Uuid
+  documentId String                  @db.Uuid
+  document   KnowledgeDocument       @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  number     Int
+  state      KnowledgeState          @default(QUEUED)
+  model      String?
+  chunker    String?
+  chunkCount Int                     @default(0)
+  error      String?
+  createdAt  DateTime                @default(now())
+  finishedAt DateTime?
+  chunks     KnowledgeChunk[]
+  jobs       DocumentProcessingJob[]
+
+  @@unique([documentId, number])
+}
+
+model KnowledgeChunk {
+  id        String                   @id @db.Uuid
+  versionId String                   @db.Uuid
+  version   KnowledgeDocumentVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  sequence  Int
+  page      Int?
+  heading   String?
+  content   String
+  checksum  String
+
+  @@unique([versionId, sequence])
+}
+
+model DocumentProcessingJob {
+  id         String                   @id @default(uuid()) @db.Uuid
+  versionId  String                   @db.Uuid
+  version    KnowledgeDocumentVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  cleanup    Boolean                  @default(false)
+  attempts   Int                      @default(0)
+  lease      String?                  @db.Uuid
+  due        DateTime                 @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+  error      String?
+
+  @@index([finishedAt, due, id])
+  @@index([versionId])
 }

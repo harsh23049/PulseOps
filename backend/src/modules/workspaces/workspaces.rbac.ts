@@ -10,6 +10,7 @@ export type WorkspacePermission =
   | 'project:archive'
   | 'environment:manage'
   | 'incident:manage'
+  | 'knowledge:manage'
   | 'check:manage'
   | 'alert:manage'
   | 'api_key:manage'
@@ -32,6 +33,7 @@ const OWNER_PERMISSIONS: readonly WorkspacePermission[] = [
   'project:archive',
   'environment:manage',
   'incident:manage',
+  'knowledge:manage',
   'check:manage',
   'alert:manage',
   'api_key:manage',
@@ -53,6 +55,7 @@ const ADMIN_PERMISSIONS: readonly WorkspacePermission[] = [
   'project:archive',
   'environment:manage',
   'incident:manage',
+  'knowledge:manage',
   'check:manage',
   'alert:manage',
   'api_key:manage',

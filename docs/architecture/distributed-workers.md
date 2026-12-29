@@ -15,6 +15,7 @@ PostgreSQL owns users, sessions, access, schedules, measurements, incident state
 | alerts | UUID id, integer version, due in epoch milliseconds | id-version-due | 3 |
 | checks | UUID id, integer version, due in epoch milliseconds | id-version-due | 6 |
 | notifications | inbox UUID id | id | 4 |
+| knowledge | processing job UUID id | id | 2 |
 | maintenance | integer bucket from epoch divided by period | tick-bucket | 1 |
 
 Each worker scans ordered pages with a fixed cutoff and a timestamp/ID cursor. Discovery never advances a schedule. If Redis fails after configuration commits, or loses a queued job, that row remains due. The next sweep or worker restart reconstructs work. A job finding capacity exhausted or a live lease finishes without a result. Completed schedule and notification jobs disappear immediately so a still-due row can be discovered again. Concurrent scans can enqueue an already completed identity. Each handler must tolerate replay.
@@ -47,3 +48,8 @@ Keep RETENTION_ENABLED=false until the operator reviews policy and backups. Enab
 - On Redis loss, restore connectivity, persistence and memory headroom. API coordination fails fast while workers reconnect. Check backlog, overdue schedules, pending notices and heartbeat recovery. Avoid flushing keys or manually advancing schedules. On PostgreSQL loss restore database access before investigating delayed jobs. On worker loss start a replacement and allow BullMQ locks and database leases to expire.
 - SIGTERM or SIGINT stops dispatch and drains active work. Shutdown closes queues, Redis clients and Prisma. API shutdown closes sockets, subscriptions and HTTP. Set the orchestrator grace period above WORKER_SHUTDOWN_MS (30000 by default). Forced termination relies on replay and fencing.
 - For production use private Redis with authentication, TLS, noeviction, persistent storage, memory alerts and tested failover. Restrict queue and Pub/Sub write access to trusted backend processes. Budget Prisma pools and Redis connections per replica. Restrict worker network egress independently of application SSRF checks. Validate with representative load before choosing capacity. No public queue controls are exposed.
+
+
+## Knowledge processing
+
+Configure KNOWLEDGE_SECRET on API, worker and FastAPI and share KNOWLEDGE_STORAGE across Node instances. Knowledge workers handle processing, reindex, retry and cleanup from PostgreSQL job rows. Maintenance sweeps abandoned upload files independently of telemetry retention. See [knowledge recovery](knowledge-base.md).

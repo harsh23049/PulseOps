@@ -43,3 +43,7 @@ playwright-report/
 
 # Prisma
 backend/prisma/migrations/*.sql.bak
+
+ai-service/.models/
+.ruff_cache/
+.knowledge/

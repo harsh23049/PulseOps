@@ -7,6 +7,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
+      qdrant:
+        image: qdrant/qdrant:v1.16.3
+        ports:
+          - 6333:6333
       redis:
         image: redis:7.4.7-alpine
         ports:
@@ -33,6 +37,25 @@ jobs:
           node-version: 24
           cache: npm
       - run: echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+      - uses: actions/cache@v5
+        with:
+          path: ai-service/.models
+          key: minilm-${{ hashFiles('ai-service/download_model.py') }}
+      - name: Verify processing and real semantic retrieval
+        working-directory: ai-service
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python download_model.py
+          .venv/bin/ruff check app tests download_model.py
+          .venv/bin/ruff format --check app tests download_model.py
+          .venv/bin/python -m pytest -q
+          .venv/bin/python -m tests.evaluation
       - run: npm ci
       - run: npm -w @pulseops/backend run prisma:generate
       - run: npm -w @pulseops/backend exec -- prisma migrate deploy

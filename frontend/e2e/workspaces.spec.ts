@@ -1,3 +1,4 @@
+import { verifyKnowledge } from './verifyKnowledge';
 import { io } from 'socket.io-client';
 import { verifyChecks } from './verifyChecks';
 import { verifyAlerts } from './verifyAlerts';
@@ -17,7 +18,7 @@ test.describe('Workspace, Project & API Key Management E2E', () => {
   test('creates workspace, creates project, generates/rotates/revokes API key with one-time secret', async ({
     page,
   }) => {
-    test.setTimeout(190000);
+    test.setTimeout(270000);
     const owner = uniqueUser('ws-owner');
     const registration = page.waitForResponse(
       (r) => r.url().endsWith('/auth/register') && r.request().method() === 'POST',
@@ -66,6 +67,7 @@ test.describe('Workspace, Project & API Key Management E2E', () => {
     await expect(page.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
     await test.step('real scheduled HTTP probes drive uptime and incidents', () =>
       verifyChecks(page, token));
+    await test.step('knowledge ingestion and retrieval', () => verifyKnowledge(page, token));
     const client = io('http://127.0.0.1:4013', {
       auth: { token },
       transports: ['websocket'],

@@ -1,3 +1,4 @@
+import { KnowledgePage } from '../modules/knowledge-base/KnowledgePage';
 import { IncidentsPage } from '../modules/incidents/IncidentsPage';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from '../modules/auth/components/ProtectedRoute';
@@ -23,6 +24,7 @@ export function AppRoutes() {
 
       <Route element={<ProtectedRoute />}>
         <Route path="/workspaces/:workspaceId/incidents/:incidentId?" element={<IncidentsPage />} />
+        <Route path="/workspaces/:workspaceId/knowledge" element={<KnowledgePage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/workspaces/:workspaceId/projects" element={<WorkspaceProjectsPage />} />
         <Route

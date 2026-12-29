@@ -32,7 +32,7 @@ Defined in `backend/src/utils/apiResponse.ts` and `backend/src/middleware/errorH
 
 1. **Dashboard / User Routes:** `Authorization: Bearer <JWT>` — verified against user session and workspace membership.
 2. **SDK Ingestion Route:** `Authorization: Bearer <PROJECT_API_KEY>` — hashed and matched against `ProjectApiKey` to resolve `projectId` and `workspaceId`.
-3. **Internal AI Service Routes (Planned):** Shared service secret (`X-Internal-Secret`) + explicit `workspaceId` scope so the Python AI service only accesses authorized tenant data.
+3. **Internal processing routes** use a dedicated bearer secret + explicit `workspaceId` scope so the Python AI service only accesses authorized tenant data.
 
 ## 3. Currently Implemented Endpoints
 
@@ -44,7 +44,7 @@ Defined in `backend/src/utils/apiResponse.ts` and `backend/src/middleware/errorH
 
 ### AI Service (`http://localhost:8000`)
 
-- `GET /health` — Returns FastAPI service status and environment.
+- `GET /health` — Returns FastAPI service status and environment. Use /live for liveness and /ready for processor and vector readiness.
 
 ## 4. Endpoint Groups (By Milestone)
 
@@ -57,4 +57,4 @@ Defined in `backend/src/utils/apiResponse.ts` and `backend/src/middleware/errorH
 | [Alerts](alerts.md)               | `/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/alerts`        | Rules, evaluations and event history                        |
 | [Health checks](health-checks.md) | `/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/health-checks` | Configure external uptime targets and view results          |
 | [Incidents](incidents.md)         | `/api/v1/workspaces/:workspaceId/incidents`                                                     | Lifecycle, evidence, comments, timeline and summary         |
-| Knowledge Base & AI (planned)     | `/api/v1/workspaces/:workspaceId/documents`, `/api/v1/incidents/:id/investigate`                | Runbook uploads (RAG) and Gemini incident investigation     |
+| [Knowledge base](knowledge.md) | `/api/v1/workspaces/:workspaceId/knowledge` | Document lifecycle, processing status and cited semantic search |

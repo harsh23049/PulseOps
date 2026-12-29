@@ -19,6 +19,30 @@ const optionalNonEmptyString = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    KNOWLEDGE_SECRET: z.string().min(32).optional(),
+    KNOWLEDGE_URL: z
+      .string()
+      .url()
+      .refine((value) => {
+        try {
+          const u = new URL(value);
+          return (
+            !u.username &&
+            !u.password &&
+            !u.search &&
+            !u.hash &&
+            (u.protocol === 'https:' ||
+              (u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)))
+          );
+        } catch {
+          return false;
+        }
+      }, 'Expected HTTPS or local loopback')
+      .default('http://127.0.0.1:8000'),
+    KNOWLEDGE_STORAGE: z.string().min(1).default('.knowledge'),
+    KNOWLEDGE_LIMIT: z.coerce.number().int().min(1).max(200).default(100),
+    KNOWLEDGE_MB: z.coerce.number().int().positive().max(400).default(100),
+    KNOWLEDGE_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
     REDIS_URL: z
       .string()
       .refine((value) => {
