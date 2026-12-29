@@ -4,7 +4,7 @@ import { AppError } from '../../utils/AppError';
 import { z } from 'zod';
 export class InvalidContent extends Error {}
 export async function call<T>(
-  path: 'index' | 'search' | 'remove',
+  path: 'availability' | 'investigate' | 'index' | 'search' | 'remove',
   body: object,
   schema: z.ZodType<T>,
 ): Promise<T> {
@@ -20,7 +20,9 @@ export async function call<T>(
       },
       body: JSON.stringify(body),
       redirect: 'error',
-      signal: AbortSignal.timeout(path === 'index' ? 65000 : 10000),
+      signal: AbortSignal.timeout(
+        path === 'investigate' ? 95000 : path === 'index' ? 65000 : 10000,
+      ),
     });
     if (!response.body || response.headers.get('x-request-id') !== correlation) {
       await response.body?.cancel();

@@ -36,11 +36,11 @@ The backend resolves the scope and current membership, obtains eligible READY ve
 
 Keep FastAPI private. The internal /index, /remove and /search POST endpoints require the shared KNOWLEDGE_SECRET as a bearer token and a UUID X-Request-ID. FastAPI uses constant-time comparison. The wire limit is 2,900,000 request bytes and Node bounds responses to 3,000,000 bytes. Node deadlines are 65 seconds for indexing and 10 seconds otherwise. The Qdrant client uses a five-second timeout. Use HTTPS between hosts, a private Qdrant endpoint with QDRANT_KEY and restricted service-to-service access. Never supply user tokens, paths or external document URLs. /health and /live report liveness. /ready checks the loaded processing service and collection.
 
-## Future investigation contract
+## Investigation contract
 
-Use retrieve(workspaceId, userId, query) in backend/src/modules/knowledge-base/knowledge.service.ts with authenticated identity and project/environment IDs derived from the incident. The result contains results, empty, limited and durationMs. Preserve citation, title, version, page, heading, score and a permitted evidence snapshot when creating future incident citations. Archive removes chunk bodies and files, so IDs alone cannot reconstruct a deleted excerpt.
+Use retrieve(workspaceId, userId, query) in backend/src/modules/knowledge-base/knowledge.service.ts with authenticated identity and project/environment IDs derived from the incident. The result contains results, empty, limited and durationMs. Preserve citation, title, version, page, heading, score and a permitted evidence snapshot when creating incident citations. Archive removes chunk bodies and files, so IDs alone cannot reconstruct a deleted excerpt.
 
-Treat every excerpt and title as untrusted data. React renders escaped text only. Documents cannot change scope, call tools or execute scripts. A future LLM integration must isolate instructions, authorize each tool separately, enforce evidence budgets and handle missing evidence. Sanitization cannot eliminate prompt injection. This phase performs no generation or automated remediation.
+Treat every excerpt and title as untrusted data. React renders escaped text only. Documents cannot change scope, call tools or execute scripts. A future LLM integration must isolate instructions, authorize each tool separately, enforce evidence budgets and handle missing evidence. Sanitization cannot eliminate prompt injection. [Incident investigations](investigations.md) send bounded topic projections to an optional model. Document ingestion and search never trigger generation.
 
 ## Local evaluation
 

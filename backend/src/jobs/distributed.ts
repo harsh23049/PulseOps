@@ -1,3 +1,8 @@
+import {
+  automaticRuns,
+  processInvestigation,
+  dueRuns,
+} from '../modules/investigations/investigation.service';
 import { dueKnowledge, processKnowledge } from '../modules/knowledge-base/processing';
 import { storage } from '../modules/knowledge-base/storage';
 import { Job, Queue, Worker, UnrecoverableError } from 'bullmq';
@@ -21,6 +26,7 @@ const schedule = z
 const inbox = z.object({ id: z.string().uuid() }).strict();
 const maintenance = z.object({ bucket: z.number().int().nonnegative() }).strict();
 const queues = {
+  investigations: env.AI_CONCURRENCY,
   knowledge: env.KNOWLEDGE_CONCURRENCY,
   alerts: env.ALERT_CONCURRENCY,
   checks: env.CHECK_CONCURRENCY,
@@ -53,6 +59,7 @@ function parse<T>(schema: z.ZodType<T>, job: Job) {
 }
 export async function processJob(kind: Kind, job: Job, execute = probe) {
   const now = new Date();
+  if (kind === 'investigations') return processInvestigation(parse(inbox, job).id);
   if (kind === 'knowledge') return processKnowledge(parse(inbox, job).id);
   if (kind === 'notifications') return dispatchNotification(parse(inbox, job).id);
   if (kind === 'maintenance') {
@@ -163,6 +170,15 @@ export function dispatcher(queue: Queue) {
   return async (now = new Date()) => {
     const cutoff: Date = cursor?.cutoff ?? now;
     const kind = queue.name;
+    if (kind === 'investigations') {
+      await enqueue(queue, await dueRuns(now));
+      const tick = Math.floor(+now / 30000);
+      if (bucket !== tick && env.AI_INVESTIGATION_ENABLED === 'true') {
+        bucket = tick;
+        await automaticRuns(now);
+      }
+      return;
+    }
     if (kind === 'knowledge') {
       if (env.KNOWLEDGE_SECRET) await enqueue(queue, await dueKnowledge(now));
       return;

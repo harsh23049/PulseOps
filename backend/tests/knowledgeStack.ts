@@ -36,17 +36,19 @@ export async function knowledgeStack() {
   });
   proxy.listen(0, '127.0.0.1');
   await once(proxy, 'listening');
+  process.env.AI_INVESTIGATION_ENABLED = 'true';
   process.env.KNOWLEDGE_STORAGE = folder;
   process.env.KNOWLEDGE_URL = 'http://127.0.0.1:8016';
   process.env.KNOWLEDGE_SECRET = randomUUID();
   const child = spawn(
     '.venv/bin/python',
-    ['-m', 'uvicorn', 'app.main:app', '--port', '8016', '--no-access-log'],
+    ['-m', 'uvicorn', 'tests.browser:app', '--port', '8016', '--no-access-log'],
     {
       cwd: '../ai-service',
       stdio: 'inherit',
       env: {
         ...process.env,
+        GEMINI_API_KEY: '',
         COLLECTION_PREFIX: prefix,
         QDRANT_URL: 'http://127.0.0.1:' + (proxy.address() as AddressInfo).port,
       },

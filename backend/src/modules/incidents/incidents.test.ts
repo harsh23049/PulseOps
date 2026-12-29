@@ -1,6 +1,15 @@
+import { env } from '../../config/env';
+import * as processor from '../knowledge-base/processor';
+import {
+  automaticRuns,
+  dueRuns,
+  processInvestigation,
+  responseSchema,
+} from '../investigations/investigation.service';
+import { terms } from '../investigations/evidence';
 import crypto from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { type AlertRule } from '@prisma/client';
 import { assertConnectedToTestDatabase } from '../../../tests/dbGuard';
 import { prisma as db } from '../../infrastructure/database/prisma';
@@ -340,4 +349,137 @@ it('assigns, unassigns, records removal and retains plain text attribution', asy
   const [i] = await rows();
   expect(i.assigneeId).toBeNull();
   expect(i.timeline.at(-1)?.metadata).toMatchObject({ reason: 'MEMBER_REMOVED' });
+});
+
+describe('Investigation boundary', () => {
+  const previous = {
+    AI_INVESTIGATION_ENABLED: env.AI_INVESTIGATION_ENABLED,
+    KNOWLEDGE_SECRET: env.KNOWLEDGE_SECRET,
+  };
+  const run = (id: string) => post(id, 'investigations', {});
+  const fixture = {
+    report: {
+      observations: ['E1'],
+      hypotheses: [
+        {
+          title: 'Dependency',
+          confidence: 'LOW',
+          support: ['E2'],
+          contrary: [],
+          missing: 'trace',
+          verify: 'review',
+          explanation: 'Possible outage',
+        },
+      ],
+      recommendations: [],
+      missing: 'trace',
+      limitations: 'uncertain',
+    },
+    tokens: 20,
+  };
+  beforeEach(async () => {
+    await db.workspaceMember.createMany({
+      data: [{ workspaceId, userId: ids[2], role: 'MEMBER' }],
+      skipDuplicates: true,
+    });
+    env.AI_INVESTIGATION_ENABLED = 'true';
+    env.KNOWLEDGE_SECRET = crypto.randomUUID();
+    vi.spyOn(processor, 'call').mockImplementation(async (path) =>
+      path === 'availability' ? { enabled: true, model: 'fixture' } : fixture,
+    );
+  });
+  afterEach(async () => {
+    Object.assign(env, previous);
+    vi.restoreAllMocks();
+    await db.investigationSettings.deleteMany({ where: { workspaceId } });
+  });
+  it('rejects disabled requests and scope overrides', async () => {
+    const { id } = await open();
+    env.AI_INVESTIGATION_ENABLED = 'false';
+    expect((await run(id)).status).toBe(503);
+    expect((await post(id, 'investigations', { environmentId: otherEnv })).status).toBe(400);
+    expect((await post(id, 'investigations', {}, member)).status).toBe(403);
+  });
+  it('serializes concurrent requests, cancels and preserves history', async () => {
+    const { id } = await open();
+    const pair = await Promise.all([run(id), run(id)]);
+    expect(pair.map((r) => r.status).sort()).toEqual([202, 409]);
+    const key = pair.find((r) => r.status === 202)!.body.data.id;
+    expect(await dueRuns(new Date())).toContainEqual({ id: key });
+    expect((await post(id, 'investigations/' + key + '/cancel', {})).status).toBe(200);
+    await processInvestigation(key);
+    expect((await run(id)).status).toBe(202);
+    expect(
+      (await get('/' + id + '/investigations')).body.data.map((r: { status: string }) => r.status),
+    ).toEqual(['QUEUED', 'CANCELLED']);
+  });
+  it('snapshots only scoped metrics, validates review rights and keeps AI results immutable', async () => {
+    const { id } = await open();
+    await db.telemetryEvent.create({
+      data: {
+        workspaceId,
+        projectId,
+        environmentId: otherEnv,
+        eventId: crypto.randomUUID(),
+        method: 'GET',
+        route: '/private',
+        statusCode: 401,
+        durationMs: 100,
+        timestamp: at(-1),
+      },
+    });
+    const key = (await run(id)).body.data.id;
+    await Promise.all([processInvestigation(key), processInvestigation(key)]);
+    const path = 'investigations/' + key;
+    const r = (await get('/' + id + '/' + path, member)).body.data;
+    expect(r.status).toBe('COMPLETED');
+    expect(r.evidence[1].content.threshold).toBe(50);
+    expect(r.evidence[2].content.requests).toBe(1);
+    expect((await get('/' + id + '/' + path, outsider)).status).toBe(403);
+    const confirm = { action: 'CONFIRM', hypothesis: 0 };
+    expect((await post(id, path + '/feedback', confirm, member)).status).toBe(403);
+    expect((await post(id, path + '/feedback', confirm, admin)).status).toBe(201);
+    expect((await post(id, path + '/feedback', { action: 'HELPFUL' }, member)).status).toBe(201);
+    expect((await get('/' + id + '/' + path)).body.data.result).toEqual(r.result);
+    expect(await db.notification.count({ where: { investigationId: key } })).toBe(3);
+    await db.telemetryEvent.deleteMany({ where: { environmentId: otherEnv } });
+  });
+  it('reclaims interrupted work and bounds transient retries', async () => {
+    const { id } = await open();
+    const key = (await run(id)).body.data.id;
+    vi.mocked(processor.call).mockResolvedValueOnce({ error: 'RATE_LIMIT' });
+    await processInvestigation(key);
+    const where = { id: key };
+    expect(await db.incidentInvestigation.findUnique({ where })).toMatchObject({
+      status: 'QUEUED',
+      attempts: 1,
+    });
+    await db.incidentInvestigation.update({ where, data: { status: 'ANALYZING', due: now } });
+    vi.mocked(processor.call).mockResolvedValueOnce({ error: 'TEMPORARY' });
+    await processInvestigation(key);
+    expect(await db.incidentInvestigation.findUnique({ where })).toMatchObject({
+      status: 'FAILED',
+      attempts: 2,
+    });
+    expect((await post(id, 'investigations/' + key + '/retry', {})).status).toBe(202);
+    expect((await rows())[0].status).toBe('OPEN');
+  });
+  it('enforces opt-in, daily budget and automatic deduplication', async () => {
+    const { id } = await open();
+    await automaticRuns(new Date());
+    expect(await db.incidentInvestigation.count({ where: { incidentId: id } })).toBe(0);
+    await db.investigationSettings.create({
+      data: { workspaceId, enabledSince: now, severities: ['WARNING'], dailyLimit: 1 },
+    });
+    await automaticRuns(new Date());
+    await automaticRuns(new Date());
+    const r = await db.incidentInvestigation.findMany({ where: { incidentId: id } });
+    expect(r).toMatchObject([{ automatic: true }]);
+    await processInvestigation(r[0].id);
+    expect((await run(id)).status).toBe(429);
+  });
+  it('rejects forged citations and excludes raw secrets from text', () => {
+    expect(responseSchema(['E1']).safeParse(fixture).success).toBe(false);
+    expect(terms('Authorization: Bearer abc123 jane@example.com api timeout')).toBe('api timeout');
+  });
 });

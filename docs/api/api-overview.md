@@ -58,3 +58,7 @@ Defined in `backend/src/utils/apiResponse.ts` and `backend/src/middleware/errorH
 | [Health checks](health-checks.md) | `/api/v1/workspaces/:workspaceId/projects/:projectId/environments/:environmentId/health-checks` | Configure external uptime targets and view results          |
 | [Incidents](incidents.md)         | `/api/v1/workspaces/:workspaceId/incidents`                                                     | Lifecycle, evidence, comments, timeline and summary         |
 | [Knowledge base](knowledge.md) | `/api/v1/workspaces/:workspaceId/knowledge` | Document lifecycle, processing status and cited semantic search |
+
+## Investigation endpoints
+
+See [incident investigations](investigations.md) for nested request, status, history, evidence, cancellation, review and workspace configuration routes.

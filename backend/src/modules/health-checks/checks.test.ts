@@ -1,3 +1,4 @@
+import { collect } from '../investigations/evidence';
 import crypto from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -417,4 +418,29 @@ it('reconciles a lost check, retries a post-commit crash and rejects stale redel
     await queue.close();
     redis.disconnect();
   }
+});
+
+it('grounds availability investigation in the original observation and bounded snapshot', async () => {
+  await create();
+  await tick(0, bad);
+  await tick(30, bad);
+  const [incident] = await incidents();
+  const row = await db.incidentInvestigation.create({
+    data: {
+      incidentId: incident.id,
+      workspaceId,
+      projectId,
+      environmentId,
+      requesterId: ids[0],
+      provider: 'test',
+      model: 'fixture',
+    },
+  });
+  const { evidence, tools } = await collect(row, ids[0]);
+  expect(evidence.find((e) => e.kind === 'HEALTH_CHECK_RESULT')).toMatchObject({
+    reference: incident.healthTriggerId,
+    content: { status: 503 },
+  });
+  expect(JSON.stringify(evidence)).not.toContain('https://');
+  expect(tools.bytes).toBeLessThanOrEqual(env.AI_EVIDENCE_BYTES);
 });

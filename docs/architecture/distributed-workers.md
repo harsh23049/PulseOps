@@ -53,3 +53,7 @@ Keep RETENTION_ENABLED=false until the operator reviews policy and backups. Enab
 ## Knowledge processing
 
 Configure KNOWLEDGE_SECRET on API, worker and FastAPI and share KNOWLEDGE_STORAGE across Node instances. Knowledge workers handle processing, reindex, retry and cleanup from PostgreSQL job rows. Maintenance sweeps abandoned upload files independently of telemetry retention. See [knowledge recovery](knowledge-base.md).
+
+## Investigation queue
+
+The investigations consumer takes only a strict UUID payload. The PostgreSQL due scan and 135-second lease recover lost dispatch and interrupted processing. A single workspace claim can analyze at a time. Completion commits member inbox rows with dispatchPending. See [lease fencing, budgets and external call ambiguity](investigations.md).

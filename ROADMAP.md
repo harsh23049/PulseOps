@@ -11,7 +11,8 @@ Development roadmap for **PulseOps**, tracking completed milestones and upcoming
 5. **Phase 4 — Scheduled Health Checks and Uptime Monitoring (completed).** [Secure HTTP probes](docs/architecture/uptime-monitoring.md), durable leases, observed availability, typed incident sources and the project uptime panel.
 6. **Phase 5 — Redis, BullMQ and Scalability (completed).** [Distributed workers](docs/architecture/distributed-workers.md), expiring OAuth grants, shared quotas, session revocation, durable inbox dispatch and opt-in retention.
 7. **Phase 6 — Knowledge base and RAG infrastructure.** [Document lifecycle and semantic retrieval](docs/architecture/knowledge-base.md) delivered.
-8. **Phase 7 next.** AI-powered incident investigation. Plan retention tuning, Google linking UI, live provider verification, bundle optimization and deployment separately.
+8. **Phase 7 — AI-powered incident investigation.** [Advisory workflow](docs/architecture/investigations.md) implemented and verified with an isolated provider. Live Gemini verification awaits credentials and usage approval.
+9. **Phase 8 next — Product Completion.** Plan retention tuning, Google linking UI, live provider verification, bundle optimization and deployment separately.
 
 ## Original development phases
 

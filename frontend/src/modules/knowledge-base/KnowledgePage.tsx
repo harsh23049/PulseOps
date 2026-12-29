@@ -87,9 +87,16 @@ function Library({ ws }: { ws: string }) {
   const [environment, setEnvironment] = useState('');
   const [category, setCategory] = useState('');
   const [page, setPage] = useState(1);
-  const [selected, select] = useState('');
-  const [preview, setPreview] = useState(1);
-  const [focus, setFocus] = useState('');
+  const paramsFromLink = new URLSearchParams(window.location.search);
+  const fromLink = (key: string) => {
+    const raw = paramsFromLink.get(key) ?? '';
+    return /^[a-f0-9-]{36}$/.test(raw) ? raw : '';
+  };
+  const [selected, select] = useState(() => fromLink('document'));
+  const [preview, setPreview] = useState(() =>
+    Math.max(1, Math.min(26, Number.parseInt(paramsFromLink.get('page') ?? '1', 10) || 1)),
+  );
+  const [focus, setFocus] = useState(() => fromLink('chunk'));
   const [query, setQuery] = useState('');
   const [progress, setProgress] = useState(0);
   const params = { projectId: project || undefined, environmentId: environment || undefined };

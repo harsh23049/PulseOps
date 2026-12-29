@@ -19,6 +19,10 @@ const optionalNonEmptyString = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    AI_INVESTIGATION_ENABLED: z.enum(['true', 'false']).default('false'),
+    AI_CONCURRENCY: z.coerce.number().int().min(1).max(6).default(2),
+    AI_EVIDENCE_BYTES: z.coerce.number().int().min(3000).max(16000).default(9000),
+    AI_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(3).default(2),
     KNOWLEDGE_SECRET: z.string().min(32).optional(),
     KNOWLEDGE_URL: z
       .string()

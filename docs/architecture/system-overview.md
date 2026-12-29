@@ -4,7 +4,7 @@
 
 PulseOps helps engineering teams monitor backend APIs, detect failures and latency degradation, manage incidents, and investigate root causes using an AI assistant backed by real telemetry and workspace-isolated documentation (RAG).
 
-The current implementation runs [API and worker processes](distributed-workers.md) from one backend package with PostgreSQL, Redis and BullMQ. FastAPI performs [knowledge processing and retrieval](knowledge-base.md) with local MiniLM and Qdrant. Gemini, agent and investigation flows below remain planned.
+The current implementation runs [API and worker processes](distributed-workers.md) from one backend package with PostgreSQL, Redis and BullMQ. FastAPI performs [knowledge processing and retrieval](knowledge-base.md) with local MiniLM and Qdrant. The [optional Gemini investigation workflow](investigations.md) uses fixed read-only evidence collection. Autonomous agents remain out of scope.
 
 ## 2. Monorepo Components
 

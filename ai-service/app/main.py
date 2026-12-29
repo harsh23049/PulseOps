@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app import investigation as ai
 from app.config import settings
 from app.rag.chunking import CONFIG, chunks
 from app.rag.embedding import provider
@@ -192,5 +193,26 @@ def search(q: Query):
         return failure(503, "BUSY")
     try:
         return app.state.vectors.search(q)
+    finally:
+        slots.release()
+
+
+@app.post("/availability")
+def availability():
+    provider = ai.configured()
+    return {"enabled": bool(provider), "model": provider.model if provider else None}
+
+
+@app.post("/investigate")
+def investigate(package: ai.Package):
+    provider = ai.configured()
+    if not provider:
+        return {"error": "DISABLED"}
+    if not slots.acquire(blocking=False):
+        return {"error": "TEMPORARY"}
+    try:
+        return ai.investigate(package, provider)
+    except ai.Problem as exc:
+        return {"error": exc.args[0]}
     finally:
         slots.release()

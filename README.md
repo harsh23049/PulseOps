@@ -81,3 +81,9 @@ pulseops/
 - `npm run format` — Format code with Prettier
 
 See [local infrastructure and testing](infrastructure/README.md) for the demo app, test database and worker commands.
+
+## Optional incident investigation
+
+Use the Phase 6 startup instructions above. Apply pending migrations before starting the API and worker with `npm -w @pulseops/backend exec -- prisma migrate deploy`. Update Python dependencies in ai-service with `.venv/bin/python -m pip install -r requirements.txt`.
+
+Investigations default off. After approving provider costs and data processing, set AI_INVESTIGATION_ENABLED=true on the API, worker and Python service. Set GEMINI_API_KEY only in the ignored ai-service/.env file. Restart the processes. Open an incident as an owner or admin and select **Run AI Investigation**. Automatic runs require separate workspace opt-in. See [configuration, evaluation and recovery](docs/architecture/investigations.md) and [endpoints](docs/api/investigations.md).

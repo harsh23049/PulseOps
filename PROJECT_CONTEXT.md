@@ -2,6 +2,14 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Delivery Phase 7 — AI-powered incident investigation
+
+The [investigation workflow](docs/architecture/investigations.md) is advisory and defaults off. Express derives scope and snapshots authenticated evidence. BullMQ reconciles durable jobs. FastAPI uses the official Google GenAI SDK and an explicit response schema. The React incident panel supports citations, review and history. Migration 12 is current on both local databases. No live Gemini key was available. Real model behavior and cost remain unverified.
+
+Local verification passed 238 tests (10 SDK, 177 backend, 15 browser and 36 Python), up from 212. All four builds and typechecks, ESLint and both Ruff checks passed. Real MiniLM retrieval scored 0.80 for Recall@3 and MRR@3. The browser investigation saved seven evidence items and completed in 4101 ms including a simulated transient provider failure. The deterministic evaluation measures contracts only.
+
+The production dependency audit moved from seven high and three moderate findings to four high and two moderate. engine.io-client and ws were updated, with compatible overrides for Effect and semver. Prisma tooling still pins deepmerge-ts 7 for trusted configuration. BullMQ uses cron-parser internally but PulseOps exposes no cron expressions. Zod 3 remains in both apps. Explicit pre-validation bounds protect telemetry and settings arrays. Review major migrations before deployment. See [assessment](docs/architecture/investigations.md).
+
 ## Delivery Phase 6 — Knowledge base and RAG infrastructure
 
 React, Express and BullMQ now support scoped document upload, status, previews, reindexing, archival and semantic search. FastAPI processes text, Markdown and text PDFs with local all-MiniLM-L6-v2 and Qdrant. Knowledge processing needs a private shared volume, the same KNOWLEDGE_SECRET on the three server processes, and cached model files. See [setup](README.md), [API](docs/api/knowledge.md) and [security, recovery and evaluation](docs/architecture/knowledge-base.md).
@@ -64,7 +72,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 1. Developers register/sign in, create workspaces and projects, and generate environment-scoped API keys (`DEVELOPMENT`, `STAGING`, `PRODUCTION`).
 2. Customer Node.js/Express applications install `pulseops-node` and stream sanitized HTTP telemetry asynchronously without blocking or crashing the host app.
 3. PulseOps ingests, deduplicates, and aggregates telemetry into real metrics (request volume, 5xx error rate, avg/p50/p95/p99 latency, endpoint performance, recent errors).
-4. Teams configure scheduled health checks and investigate incidents. Future phases add a Python/FastAPI Gemini + Qdrant RAG assistant to investigate incidents using telemetry and uploaded runbooks.
+4. Teams configure scheduled health checks and investigate incidents. Optional investigations use Python, Gemini and Qdrant to analyze bounded telemetry and runbook evidence.
 
 ## 2. Current Implementation Status
 
@@ -93,7 +101,7 @@ PulseOps is a developer-focused, multi-tenant SaaS platform combining **API moni
 
 ### Scaffolded / Planned (Not Yet Implemented)
 
-- Investigation orchestration, Gemini and investigation tools remain future work. The Python retrieval modules are implemented in `ai-service/app/rag`.
+- Live provider validation, production sizing and deployment remain pending.
 
 ## 3. Key Architectural Decisions & Reasoning
 

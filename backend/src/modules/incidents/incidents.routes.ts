@@ -1,3 +1,4 @@
+import { investigations } from '../investigations/investigation.routes';
 import { Router } from 'express';
 import { authenticateSession } from '../../middleware/authenticate';
 import { authorizeWorkspace as allow } from '../../middleware/authorizeWorkspace';
@@ -5,6 +6,7 @@ import { overview, get, mutate } from './incidents.controller';
 export const incidentsRouter = Router({ mergeParams: true });
 const router = incidentsRouter;
 router.use(authenticateSession);
+router.use('/:incidentId/investigations', investigations);
 router.get('/', allow('incident:read'), overview());
 router.get('/summary', allow('incident:read'), overview(true));
 router.get('/:incidentId', allow('incident:read'), get());

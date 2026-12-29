@@ -32,7 +32,7 @@ erDiagram
 
     Incident ||--o{ IncidentComment : "has"
     Incident ||--o{ IncidentEvent : "logs"
-    Incident ||--o{ AiInvestigation : "analyzed by"
+    Incident ||--o{ IncidentInvestigation : "analyzed by"
 
     KnowledgeDocument ||--o{ DocumentChunk : "split into"
 ```
@@ -55,7 +55,7 @@ erDiagram
 | `IncidentEvent`     | Audit log of incident events             | Tracks system transitions and user actions                                                    |
 | `KnowledgeDocument` | Uploaded workspace doc (PDF/TXT/MD)      | Belongs to `Workspace`; tracks indexing status (`PENDING`, `PROCESSING`, `READY`, `FAILED`)   |
 | `DocumentChunk`     | Chunk metadata for RAG                   | References Qdrant point IDs and `workspaceId`                                                 |
-| `AiInvestigation`   | Saved Gemini analysis                    | Linked to `Incident`; stores prompt, retrieved evidence summary, and response                 |
+| `IncidentInvestigation`   | Saved Gemini analysis                    | Stores prompt version, scoped evidence and validated result                 |
 
 ## 3. Indexing & Retention Strategy
 
@@ -80,3 +80,7 @@ The source constraint requires exactly the matching pair of alert or check forei
 ## Migration 11
 
 `20261228102700_knowledge` adds KnowledgeDocument, KnowledgeDocumentVersion, KnowledgeChunk and DocumentProcessingJob. Composite foreign keys bind project to workspace and environment to project. A check forbids environment scope without a project. A document has a unique storage reference, uploader, scope, archive timestamp, latest generation and nullable active number. Version numbers are unique per document and sequences unique per version. Processing jobs track attempts, due times, leases and completion. The unfinished-job index supports reconciliation. See [knowledge lifecycle](knowledge-base.md).
+
+## Migration 12
+
+IncidentInvestigation links the immutable history of a run to Incident, requester and composite workspace/project/environment keys. One partial unique index guards active incident runs. InvestigationExecution records each attempt. InvestigationEvidence keys snapshots by run and label. InvestigationFeedback stores append-only reviews with nullable author references. InvestigationSettings stores workspace limits and optional severity triggers. Notification has a unique investigation and user pair. See [retention and recovery](investigations.md).

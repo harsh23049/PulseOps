@@ -1,3 +1,4 @@
+import { InvestigationPanel } from './InvestigationPanel';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -414,6 +415,7 @@ function Detail({ path, members, permissions }: Props & { permissions: Workspace
         </div>
         <History title="Timeline" members={members} path={path + '/timeline'} />
       </div>
+      <InvestigationPanel path={path} manage={permissions.includes('incident:manage')} />
     </>
   );
 }

@@ -15,6 +15,14 @@ class Settings(BaseSettings):
     chunk_tokens: int = Field(default=220, ge=96, le=254)
     overlap_tokens: int = Field(default=32, ge=0, le=64)
 
+    ai_provider: str = "gemini"
+    ai_investigation_enabled: bool = False
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = Field(default="gemini-3.6-flash", pattern=r"^[a-z0-9.-]{1,80}$")
+    ai_request_timeout: int = Field(default=30, ge=1, le=45)
+    ai_max_input_tokens: int = Field(default=16384, ge=1000, le=32000)
+    ai_max_output_tokens: int = Field(default=2048, ge=256, le=4096)
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

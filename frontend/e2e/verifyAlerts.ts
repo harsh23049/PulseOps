@@ -198,6 +198,16 @@ export async function verifyAlerts(page: Page, token: string) {
     await expect(ui.getByRole('button', { name: 'Acknowledge', exact: true })).toBeVisible();
     await expect(ui.getByLabel('Assign to')).toHaveCount(0);
     await expect(ui.getByRole('button', { name: 'Resolve incident' })).toHaveCount(0);
+    await expect(ui.getByText('Only owners and admins can request investigations.')).toBeVisible();
+    await expect(ui.getByRole('button', { name: 'Run AI Investigation' })).toHaveCount(0);
+    await ui.route('**/investigations/settings', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.data.enabled = false;
+      await route.fulfill({ response, json });
+    });
+    await ui.reload();
+    await expect(ui.getByText(/AI configuration required/)).toBeVisible();
     await ui.close();
     await click('Refresh alerts');
     await expect(alerts.getByText('FIRING', { exact: true })).toBeVisible();
