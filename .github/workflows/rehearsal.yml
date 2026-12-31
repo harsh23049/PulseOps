@@ -1,0 +1,18 @@
+name: Isolated release rehearsal
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx playwright install --with-deps chrome
+      - run: sh infrastructure/release/check-local.sh

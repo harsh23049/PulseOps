@@ -184,8 +184,10 @@ it.each(['CHECK_CONCURRENCY', 'CHECK_TENANT_CONCURRENCY'] as const)(
     try {
       await create();
       await create();
-      expect(await take()).toBeTruthy();
-      expect(await take()).toBeNull();
+      // Admission is global. A historical lease clock would resurrect expired browser fixtures.
+      const admission = new Date();
+      expect(await claim(now, () => admission)).toBeTruthy();
+      expect(await claim(now, () => admission)).toBeNull();
     } finally {
       env[key] = old;
     }

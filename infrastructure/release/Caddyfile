@@ -1,0 +1,27 @@
+{
+ admin off
+ https_port 8443
+ http_port 8080
+ skip_install_trust
+}
+http://127.0.0.1:8081 {
+ respond /live "ok"
+}
+https://{$PUBLIC_HOST}:8443 {
+ encode gzip
+ header {
+  Strict-Transport-Security "max-age=31536000"
+  X-Content-Type-Options nosniff
+  Referrer-Policy no-referrer
+  X-Frame-Options DENY
+ }
+ @backend path /api/* /socket.io/*
+ handle @backend {
+  reverse_proxy api:4000
+ }
+ handle {
+  root * /srv
+  try_files {path} /index.html
+  file_server
+ }
+}

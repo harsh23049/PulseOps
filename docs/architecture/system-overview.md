@@ -90,8 +90,8 @@ flowchart LR
   Redis <--> Workers[BullMQ workers]
   Workers <--> PG
   Workers --> SMTP
-  Workers --> Targets[Public HTTP targets]
-  API --> Storage[Shared document files]
+  Workers -. gated probes .-> Targets[Public HTTP targets]
+  API --> Storage[Private S3 or local development files]
   Workers --> Storage
   API --> Python[Private FastAPI]
   Workers --> Python

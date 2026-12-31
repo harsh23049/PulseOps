@@ -1,3 +1,5 @@
+import { remote } from '../modules/knowledge-base/storage';
+import { env } from '../config/env';
 import { connection, prefix } from '../infrastructure/redis/client';
 import { kinds, producer } from './distributed';
 import { prisma } from '../infrastructure/database/prisma';
@@ -6,6 +8,41 @@ async function main() {
   try {
     await client.connect();
     await prisma.$queryRaw`SELECT 1`;
+    if (remote) {
+      const [objects, processor, mailFailures, documents, investigations, oldest] =
+        await Promise.all([
+          remote.ready().then(
+            () => true,
+            () => false,
+          ),
+          fetch(new URL('/ready', env.KNOWLEDGE_URL), {
+            redirect: 'error',
+            signal: AbortSignal.timeout(5000),
+          }).then(
+            (r) => r.ok,
+            () => false,
+          ),
+          prisma.mailDelivery.count({ where: { failedAt: { not: null } } }),
+          prisma.knowledgeDocument.count({ where: { state: 'FAILED' } }),
+          prisma.incidentInvestigation.count({ where: { status: 'FAILED' } }),
+          prisma.alertRule.aggregate({
+            _min: { nextEvaluationAt: true },
+            where: { enabled: true, archivedAt: null },
+          }),
+        ]);
+      const due = oldest._min.nextEvaluationAt;
+      console.info(
+        JSON.stringify({
+          objects,
+          processor,
+          mailFailures,
+          documents,
+          investigations,
+          alertLagMs: due ? Math.max(0, Date.now() - due.getTime()) : 0,
+        }),
+      );
+      if (!objects || !processor) process.exitCode = 1;
+    }
     let cursor = '0';
     const heartbeats = new Set<string>();
     do {

@@ -7,3 +7,7 @@ Existing users retain their verification status and login access. Verification c
 Google linking requires explicit intent, verified identity, verified local email and a live session family started within ten minutes. A matching email alone cannot link identities. Unlinking requires a usable local password and knowledge of it. OAuth-only users cannot remove their last method. Invitation mail contains a navigation link. Verify the invited address and accept the pending notification. Disable development token disclosure in production.
 
 Only verified opted-in recipients with current membership receive incident or investigation email. Messages contain generic text. Review retention of addresses, uploads and evidence. Limit access to the private processor and queue. Model inputs are allowlisted projections. Treat model outputs as untrusted suggestions and record human findings separately. No model has access to execution tools.
+
+## Production boundary
+
+See the [deployment guide](deployment.md) for the single HTTPS origin, private network graph and secret handling. No credential belongs in a Vite variable or image layer. Only the Caddy service publishes a port. Production rejects missing storage, insecure cookie settings, absent Redis authentication and unsafe database pool settings. Probes and destructive retention are locked. See [current image findings](operations.md#release-blockers). This is an engineering assessment with outstanding findings, without independent certification.

@@ -88,3 +88,7 @@ IncidentInvestigation links the immutable history of a run to Incident, requeste
 ## Migration 13 · 20261229010000_product
 
 MailDelivery stores purpose, user reference, optional invitation or unique notification ID, unique token digest, lease deadline, attempt count and terminal timestamps. The worker rechecks soft references before dispatch. User incidentMail and investigationMail default off. Existing email_verified values remain unchanged. InvestigationSettings.dailyTokens controls the rolling cap. InvestigationExecution adds dispatchedAt, reserved and nullable provider input, output and total counts. Earlier rows have no reconstructed usage.
+
+## Release operation
+
+All 13 migrations deploy through a dedicated one-shot container with a direct DATABASE_URL. No replica migrates at application startup. Local Compose provisions the runtime role on a fresh volume with roles.sql. Use distinct credentials and a five-connection pool per process. See [backup and restoration](../operations.md#backup-and-restoration) for the separate restore procedure. Never reset production.

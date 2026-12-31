@@ -2,6 +2,12 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Phase 9 · Local deployment preparation
+
+[Deployment](docs/deployment.md), [operations](docs/operations.md) and [cost approval](docs/hosting.md) describe the release candidate. Production-mode Docker passed the isolated HTTPS rehearsal, SDK tarball test, alert and incident lifecycle, object store outage, reindex, deletion, Redis restart and fresh schema verification. A separate Compose project recovered the synthetic dataset and reconstructed vectors. No public resources were provisioned.
+
+Local verification passed 255 tests (10 SDK, 189 backend, 16 Playwright, 40 Python). All workspace builds and typechecks, ESLint, Ruff checks, Prisma validation and migration drift checks passed. No new schema migration. Dependency audits are clean for runtime application packages. Trivy still reports high and critical image findings. Deployment remains blocked on image triage, probe isolation, provider approval and credentials. Real SMTP delivery, interactive Google consent and Gemini verification remain outstanding.
+
 ## Phase 8 · Product and release preparation
 
 The [walkthrough](docs/product.md) covers the public landing page, account and workspace setup, SDK, demo service and incident workflow. The React shell shares workspace context and keeps existing deep links. Workspace overview loads authorized PostgreSQL metrics through one bounded endpoint. SMTP is optional and handled by BullMQ. See [account policy](docs/security.md), [investigation ledger](docs/architecture/investigations.md) and [deployment gates](docs/release.md).

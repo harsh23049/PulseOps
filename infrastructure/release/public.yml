@@ -1,0 +1,8 @@
+# Staging and production only, on separate hosts. Private networks stay unexposed.
+services:
+  worker:
+    networks: [data, processing, storage, outbound]
+  api:
+    networks: [data, processing, storage, ingress, outbound]
+networks:
+  outbound: {}

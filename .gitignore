@@ -47,3 +47,10 @@ backend/prisma/migrations/*.sql.bak
 ai-service/.models/
 .ruff_cache/
 .knowledge/
+
+# Private release inputs and generated archives
+*.env
+*.dump
+*.tgz
+*.pem
+*.key

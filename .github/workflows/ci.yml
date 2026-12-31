@@ -57,8 +57,11 @@ jobs:
           .venv/bin/python -m pytest -q
           .venv/bin/python -m tests.evaluation
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm -w @pulseops/backend exec -- prisma validate
       - run: npm -w @pulseops/backend run prisma:generate
       - run: npm -w @pulseops/backend exec -- prisma migrate deploy
+      - run: npm -w @pulseops/backend exec -- prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
       - run: npm run lint
       - run: npm run build
       - run: npm run typecheck

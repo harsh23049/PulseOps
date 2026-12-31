@@ -1,4 +1,4 @@
-from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,6 +22,21 @@ class Settings(BaseSettings):
     ai_request_timeout: int = Field(default=30, ge=1, le=45)
     ai_max_input_tokens: int = Field(default=16384, ge=1000, le=32000)
     ai_max_output_tokens: int = Field(default=2048, ge=256, le=4096)
+
+    @model_validator(mode="after")
+    def production(self):
+        if self.ai_service_env == "production" and (
+            not self.qdrant_key
+            or not self.qdrant_key.get_secret_value()
+            or self.ai_provider != "gemini"
+            or (self.ai_investigation_enabled and not self.gemini_api_key)
+            or (
+                self.qdrant_url.scheme != "https"
+                and str(self.qdrant_url) != "http://qdrant:6333/"
+            )
+        ):
+            raise ValueError("Unsafe processor configuration")
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",

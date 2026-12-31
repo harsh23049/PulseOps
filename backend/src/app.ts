@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { knowledgeRouter } from './modules/knowledge-base/knowledge.routes';
 import { managementRateLimiter } from './middleware/rateLimiters';
 import { redisReady } from './infrastructure/redis/client';
@@ -26,6 +27,25 @@ export function createApp(): express.Application {
 
   app.set('trust proxy', env.TRUST_PROXY_SETTING);
   app.use(helmet());
+  if (env.NODE_ENV === 'production')
+    app.use((req, res, next) => {
+      const id = randomUUID(),
+        start = performance.now();
+      res.set('X-Request-ID', id);
+      res.on('finish', () => {
+        if (res.statusCode >= 400)
+          console.warn(
+            JSON.stringify({
+              event: 'request.failed',
+              id,
+              status: res.statusCode,
+              method: req.method,
+              ms: Math.round(performance.now() - start),
+            }),
+          );
+      });
+      next();
+    });
   app.use(
     cors({
       origin: env.CORS_ORIGIN,

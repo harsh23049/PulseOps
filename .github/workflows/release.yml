@@ -1,0 +1,120 @@
+name: Gated staging and production
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full verified develop SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency: pulse-release
+jobs:
+  package:
+    if: github.ref == 'refs/heads/develop' && inputs.sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Require successful verification for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh run list --workflow ci.yml --commit "$TAG" --event push --limit 1 --json conclusion --jq '.[0].conclusion')" = success
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Audit the Python runtime
+        run: |
+          python -m pip install pip-audit
+          pip-audit --disable-pip --no-deps -r ai-service/requirements.txt
+      - name: Build and scan the exact release set
+        run: |
+          sh infrastructure/release/local-env.sh "$RUNNER_TEMP/build.env"
+          dc() { docker compose --env-file "$RUNNER_TEMP/build.env" -f infrastructure/release/compose.yml --profile tools "$@"; }
+          dc build api migration web ai
+          dc pull postgres qdrant redis
+          dc config --images | sort -u > images
+          for image in $(cat images); do
+            docker image save "$image" | docker run --rm -i --entrypoint sh -v scans:/root/.cache aquasec/trivy:0.69.3 -c 'cat >/tmp/image.tar && trivy image --input /tmp/image.tar --exit-code 1 --severity HIGH,CRITICAL --scanners vuln'
+          done
+          docker save pulse9-{migration,server,web,ai}:"$TAG" | gzip > images.tgz
+          sha256sum images.tgz > images.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.sha }}
+          path: |
+            images.tgz
+            images.sha256
+          retention-days: 2
+  staging:
+    needs: package
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ github.sha }}
+      - name: Transfer verified images to the approved host
+        env:
+          HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST_KEY: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          RELEASE_ENV: staging
+          TAG: ${{ github.sha }}
+          APPROVED_SHA: ${{ vars.APPROVED_SHA }}
+        run: |
+          set -euo pipefail
+          test "$TAG" = "$APPROVED_SHA"
+          sha256sum -c images.sha256
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+          ssh -o StrictHostKeyChecking=yes "$HOST" "mkdir -p releases/$TAG"
+          mkdir -p transfer/infrastructure
+          cp -R infrastructure/release transfer/infrastructure/
+          scp -r images.tgz images.sha256 transfer/infrastructure "$HOST:releases/$TAG/"
+          ssh "$HOST" "cd releases/$TAG && sha256sum -c images.sha256 && docker load -i images.tgz && TAG=$TAG RELEASE_ENV=$RELEASE_ENV APPROVED_SHA=$APPROVED_SHA sh infrastructure/release/deploy.sh"
+  production:
+    needs: staging
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ github.sha }}
+      - name: Transfer verified images to the approved host
+        env:
+          HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST_KEY: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          RELEASE_ENV: production
+          TAG: ${{ github.sha }}
+          APPROVED_SHA: ${{ vars.APPROVED_SHA }}
+        run: |
+          set -euo pipefail
+          test "$TAG" = "$APPROVED_SHA"
+          sha256sum -c images.sha256
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+          ssh -o StrictHostKeyChecking=yes "$HOST" "mkdir -p releases/$TAG"
+          mkdir -p transfer/infrastructure
+          cp -R infrastructure/release transfer/infrastructure/
+          scp -r images.tgz images.sha256 transfer/infrastructure "$HOST:releases/$TAG/"
+          ssh "$HOST" "cd releases/$TAG && sha256sum -c images.sha256 && docker load -i images.tgz && TAG=$TAG RELEASE_ENV=$RELEASE_ENV APPROVED_SHA=$APPROVED_SHA sh infrastructure/release/deploy.sh"

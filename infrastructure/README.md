@@ -34,3 +34,7 @@ npm run verify
 ```
 
 Playwright launches a private processor on 8016 with a random service token, temporary directory and isolated Qdrant collection. A loopback proxy simulates vector outages. Test cleanup targets only generated collections. CI caches verified model files and needs Hugging Face on a cold cache. Browser verification uses actual inference, including a PDF generated locally by ReportLab. Use dedicated infrastructure for tests and avoid concurrent test runs against the same database.
+
+## Isolated release rehearsal
+
+Use [the deployment guide](../docs/deployment.md) and `sh infrastructure/release/check-local.sh` from the repository root with Docker and Chrome installed. This uses the production Dockerfiles and a separate Compose project, credentials, networks and volumes. The existing docker-compose.yml is for development only. The external overlay and manual release workflow require [release approval](../docs/release.md).

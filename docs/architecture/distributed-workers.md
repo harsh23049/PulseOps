@@ -61,3 +61,7 @@ The investigations consumer takes only a strict UUID payload. The PostgreSQL due
 ## Transactional email
 
 The mail queue accepts only a delivery UUID. The dispatcher looks back one hour for eligible notices missing a delivery, takes up to 100 and schedules up to 50 due rows. Two jobs per worker can run concurrently. A database claim leases each delivery for two minutes. Delivery rechecks membership, preference or invitation validity. SMTP uses plain text, fixed subjects and a stable message ID. Links are generated at send time. Only digests persist. SMTP failures retry after 30 and 60 seconds, with three attempts and a one-hour age bound. An ambiguous SMTP acceptance followed by a crash can duplicate a message. Monitor failedAt, oldest due time and worker liveness. Missing SMTP leaves delivery unavailable.
+
+## Release operation
+
+The server image runs node dist/worker.js separately. PostgreSQL and Redis readiness precede startup. Redis uses authenticated TCP, AOF and noeviction. A local heartbeat file is updated after shared coordination. See [operations](../operations.md) for queue health, incident triage and recovery. The release defaults to two alert slots, one knowledge slot and disabled uptime execution. Verify isolated egress before changing the release lock.

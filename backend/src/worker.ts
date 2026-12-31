@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { env } from './config/env';
 import { randomUUID } from 'node:crypto';
 import { connection, coordination, closeRedis, prefix } from './infrastructure/redis/client';
@@ -48,8 +49,11 @@ export async function startWorker(execute = probe) {
   stops.push(
     periodic(5000, async () => {
       await prisma.$queryRaw`SELECT 1`;
-      if (redis.status === 'ready' && workers.every((w) => w.isRunning()))
+      if (redis.status === 'ready' && workers.every((w) => w.isRunning())) {
         await coordination((r) => r.set(key, Date.now(), 'EX', 15));
+        if (env.NODE_ENV === 'production')
+          await writeFile('/tmp/worker-ready', String(Date.now()), { mode: 0o600 });
+      }
     }),
   );
   let closing = false;

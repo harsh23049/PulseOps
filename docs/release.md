@@ -1,6 +1,15 @@
 # Phase 9 deployment requirements
 
-No production resources have been provisioned. Treat each item as a preflight check. The environment examples under frontend, backend and ai-service list tuning options and defaults. Never copy local passwords, fixtures or test flags into production.
+Local rehearsal passed. No production resources have been provisioned. [Deployment procedure](deployment.md) · [Runbook and scan blockers](operations.md) · [Cost approval](hosting.md).
+
+- [ ] Triage all image findings and pass the release scan on the target architecture.
+- [ ] Approve a provider, monthly cap, staging lifetime, DNS, private storage and firewall.
+- [ ] Verify protected GitHub Environments, direct migration, backups, restore and rollback.
+- [ ] Run staging browser and external SDK checks. Record image IDs and authorized provider outcomes.
+- [ ] Request separate approval for production. Repeat the smoke checks and revoke temporary keys.
+- [ ] Only after verification propose a develop-to-main PR. Merge, release and publication require approval.
+
+Treat each item as a preflight check. The environment examples under frontend, backend and ai-service list tuning options and defaults. Never copy local passwords, fixtures or test flags into production.
 
 | Component | Deployment inputs and checks |
 | --- | --- |
@@ -10,7 +19,7 @@ No production resources have been provisioned. Treat each item as a preflight ch
 | PostgreSQL 16 | Private encrypted DATABASE_URL, least privilege runtime and separate migrator. Size connections across replicas. Back up before running prisma migrate deploy once per release. Validate drift, test restoration and roll forward incompatible changes. Define retention, point-in-time recovery and recovery objectives. |
 | Redis | Private authenticated REDIS_URL using TLS, unique QUEUE_NAMESPACE per stage, persistence and no eviction. Budget memory for queues, rate limits, sockets and retries. Monitor oldest job and memory pressure. |
 | Knowledge processor | Private FastAPI with Python 3.14, runtime requirements.txt, pinned model cache in MODEL_DIR and matching KNOWLEDGE_SECRET. Point KNOWLEDGE_URL at it. Check /live and /ready. Budget CPU and memory per ONNX process and isolate document extraction. |
-| Qdrant and files | Protect QDRANT_URL with network policy and QDRANT_KEY. Use distinct COLLECTION_PREFIX, persistent disks and snapshots. API and workers assume the same durable KNOWLEDGE_STORAGE path. Mount shared encrypted storage or implement an object-store adapter before splitting hosts. Back up documents with metadata and rehearse reindexing. |
+| Qdrant and files | Protect QDRANT_URL with network policy and QDRANT_KEY. Use distinct COLLECTION_PREFIX, persistent disks and snapshots. The release uses a private S3 bucket. Local files remain available in development. Back up documents with metadata and rehearse reindexing. |
 | SMTP | Set SMTP_HOST, SMTP_PORT, SMTP_FROM and paired SMTP_USER / SMTP_PASSWORD where required. Require TLS, verify sender domain, SPF/DKIM/DMARC, bounces and suppression policy. Check delivery in staging with approved addresses. |
 | OAuth | Register both HTTPS API callbacks ending in /api/v1/auth/google/callback and /api/v1/auth/google/link/callback. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_CALLBACK_URL and GOOGLE_LINK_CALLBACK_URL. Verify interactive consent and revocation before enabling. |
 | SDK | Local archive only. Review npm ownership, contents, versioning, provenance, support and rollback before separate publication approval. |

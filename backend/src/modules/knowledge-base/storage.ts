@@ -1,3 +1,4 @@
+import { objectStore } from './objectStore';
 import { mkdir, writeFile, readFile, rm, opendir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
@@ -12,7 +13,7 @@ interface Storage {
   remove(id: string): Promise<void>;
   sweep(): Promise<void>;
 }
-export const storage: Storage = {
+const local: Storage = {
   async put(id, data) {
     await mkdir(root, { recursive: true, mode: 0o700 });
     await writeFile(path(id), data, { flag: 'wx', mode: 0o600 });
@@ -34,3 +35,14 @@ export const storage: Storage = {
     }
   },
 };
+
+export const remote = env.S3_ENDPOINT
+  ? objectStore({
+      endpoint: env.S3_ENDPOINT,
+      region: env.S3_REGION,
+      bucket: env.S3_BUCKET!,
+      accessKeyId: env.S3_ACCESS_KEY!,
+      secretAccessKey: env.S3_SECRET_KEY!,
+    })
+  : undefined;
+export const storage: Storage = remote ?? local;

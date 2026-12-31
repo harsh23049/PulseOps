@@ -27,6 +27,8 @@ export async function save(
   const conflict = new AppError('Check changed. Refresh and retry.', 409, 'CHECK_CONFLICT');
   if (changes && changes.version !== existing?.version) throw conflict;
   const stopping = existing && changes?.enabled === false && Object.keys(changes).length === 2;
+  if (!stopping && env.NODE_ENV === 'production' && !env.CHECK_SCHEDULER_ENABLED)
+    throw new AppError('Uptime probes require isolated network egress', 503, 'CHECKS_DISABLED');
   const data = stopping
     ? { enabled: false as const }
     : config.parse(existing ? fields.parse({ ...existing, ...changes }) : input);

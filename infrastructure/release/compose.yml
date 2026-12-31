@@ -1,0 +1,166 @@
+x-defaults: &default
+  init: true
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  pids_limit: 256
+  logging:
+    driver: local
+    options: {max-size: 10m, max-file: '3'}
+x-runtime: &runtime
+  NODE_ENV: production
+  DATABASE_URL: postgresql://runtime:${DB_APP_PASSWORD:?}@postgres:5432/ops?connection_limit=5&pool_timeout=8
+  REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+  QUEUE_NAMESPACE: ${NAMESPACE:?}
+  FRONTEND_URL: https://${PUBLIC_HOST:?}${PORT_SUFFIX-}
+  CORS_ORIGIN: https://${PUBLIC_HOST:?}${PORT_SUFFIX-}
+  JWT_SECRET: ${JWT_SECRET:?}
+  TRUST_PROXY: '1'
+  REFRESH_COOKIE_SECURE: 'true'
+  REFRESH_COOKIE_SAMESITE: lax
+  KNOWLEDGE_URL: http://ai:8000
+  KNOWLEDGE_SECRET: ${KNOWLEDGE_SECRET:?}
+  S3_ENDPOINT: ${S3_ENDPOINT:?}
+  S3_BUCKET: ${S3_BUCKET:?}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+  RETENTION_ENABLED: 'false'
+  CHECK_SCHEDULER_ENABLED: 'false'
+  ALERT_SCHEDULER_ENABLED: 'true'
+  ALERT_CONCURRENCY: '2'
+  KNOWLEDGE_CONCURRENCY: '1'
+  AI_CONCURRENCY: '1'
+  AI_INVESTIGATION_ENABLED: 'false'
+  AUTH_REGISTER_RATE_LIMIT: '4'
+  SMTP_FROM: ${SMTP_FROM-}
+  SMTP_HOST: ${SMTP_HOST-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD-}
+x-node: &node
+  <<: *default
+  image: pulse9-server:${TAG:?}
+  read_only: true
+  cap_drop: [ALL]
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  networks: [data, processing, storage]
+  stop_grace_period: 60s
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+services:
+  postgres:
+    <<: *default
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    mem_limit: ${PG_MEMORY:-768m}
+    networks: [data]
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: ops
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, ops]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  redis:
+    <<: *default
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    networks: [data]
+    mem_limit: ${REDIS_MEMORY:-384m}
+    environment: {REDISCLI_AUTH: "${REDIS_PASSWORD:?}"}
+    command: [sh, -ec, 'exec docker-entrypoint.sh redis-server --requirepass "$$REDISCLI_AUTH" --maxmemory 192mb --maxmemory-policy noeviction --appendonly yes --appendfsync everysec']
+    volumes: [cache:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  qdrant:
+    <<: *default
+    image: qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23
+    mem_limit: ${VECTOR_MEMORY:-768m}
+    networks: [vectors]
+    environment:
+      QDRANT__SERVICE__API_KEY: ${VECTOR_KEY:?}
+      QDRANT__TELEMETRY_DISABLED: 'true'
+    volumes: [vectors:/qdrant/storage, snapshots:/qdrant/snapshots]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  ai:
+    <<: *default
+    image: pulse9-ai:${TAG:?}
+    build: {context: ../.., dockerfile: infrastructure/release/ai.Dockerfile}
+    networks: [processing, vectors]
+    depends_on:
+      qdrant: {condition: service_healthy}
+    mem_limit: ${AI_MEMORY:-1536m}
+    cpus: ${AI_CPU:-2}
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    environment:
+      KNOWLEDGE_SECRET: ${KNOWLEDGE_SECRET:?}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_KEY: ${VECTOR_KEY:?}
+      COLLECTION_PREFIX: ${NAMESPACE:?}
+      AI_INVESTIGATION_ENABLED: 'false'
+  migration:
+    image: pulse9-migration:${TAG:?}
+    build: {context: ../.., dockerfile: infrastructure/release/Dockerfile, target: migration}
+    profiles: [tools]
+    networks: [data]
+    environment:
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:?}@postgres:5432/ops
+  api:
+    <<: *node
+    build: {context: ../.., dockerfile: infrastructure/release/Dockerfile, target: server}
+    mem_limit: ${API_MEMORY:-512m}
+    networks: [data, processing, storage, ingress]
+    environment:
+      <<: *runtime
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET-}
+      GOOGLE_CALLBACK_URL: https://${PUBLIC_HOST}${PORT_SUFFIX-}/api/v1/auth/google/callback
+      GOOGLE_LINK_CALLBACK_URL: https://${PUBLIC_HOST}${PORT_SUFFIX-}/api/v1/auth/google/link/callback
+  worker:
+    <<: *node
+    mem_limit: ${WORKER_MEMORY:-640m}
+    environment: *runtime
+    command: [node, dist/worker.js]
+    healthcheck:
+      test: [CMD, node, -e, "process.exit(Date.now()-Number(require('fs').readFileSync('/tmp/worker-ready'))<15000?0:1)"]
+      interval: 8s
+      timeout: 4s
+      retries: 5
+  web:
+    <<: *default
+    image: pulse9-web:${TAG:?}
+    build: {context: ../.., dockerfile: infrastructure/release/Dockerfile, target: web}
+    networks: [ingress, public]
+    environment: {PUBLIC_HOST: "${PUBLIC_HOST:?}"}
+    ports: ['${BIND_IP:-127.0.0.1}:${HTTPS_PORT:-8443}:8443']
+    volumes: [certs:/data, config:/config]
+    mem_limit: 192m
+    depends_on:
+      api: {condition: service_healthy}
+networks:
+  data: {internal: true}
+  processing: {internal: true}
+  vectors: {internal: true}
+  ingress: {internal: true}
+  storage: {internal: true}
+  public: {}
+volumes:
+  pg: {}
+  cache: {}
+  vectors: {}
+  snapshots: {}
+  certs: {}
+  config: {}

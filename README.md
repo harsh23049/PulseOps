@@ -4,6 +4,14 @@ Monitor Express APIs, configure telemetry alerts and scheduled uptime checks, an
 
 [Demo and SDK guide](docs/product.md) · [Architecture](docs/architecture/system-overview.md) · [Account security](docs/security.md) · [API](docs/api/api-overview.md) · [Release checklist](docs/release.md)
 
+## Release status
+
+PulseOps uses React, TypeScript, TanStack Query and Recharts, Express with Prisma and Socket.IO, PostgreSQL 16, Redis and BullMQ, and FastAPI with ONNX MiniLM and Qdrant. The release stack serves the SPA and API through Caddy on a single HTTPS origin. API and worker share a compiled image and use private S3-compatible storage. Production-mode uptime probes and AI generation are disabled pending separate security and provider gates.
+
+For an isolated production rehearsal, install dependencies and Chrome, then run `sh infrastructure/release/check-local.sh`. This starts new private services and binds localhost:8443. The previous development workflow is unchanged. Run `npm run verify` against the dedicated test setup in [infrastructure](infrastructure/README.md). The SDK is available as a private tarball built with `npm run build:sdk && npm pack -w pulseops-node`. See the [standalone integration](sdk/node/README.md).
+
+[Deployment guide](docs/deployment.md) · [Cost comparison](docs/hosting.md) · [Runbook, restore and scan blockers](docs/operations.md)
+
 ## Monorepo Structure
 
 ```text
