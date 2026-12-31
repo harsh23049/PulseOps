@@ -1,3 +1,5 @@
+import { Connect } from '../../Connect';
+import { useLocation } from 'react-router-dom';
 import { HealthChecks } from '../../health-checks/HealthChecks';
 import { AlertRules } from '../../alerts/AlertRules';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -22,6 +24,7 @@ export function ProjectDetailPage() {
 
 function ProjectView({ workspaceId, projectId }: { workspaceId: string; projectId: string }) {
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const queryClient = useQueryClient();
 
   const [selectedEnvId, setSelectedEnvId] = useState<string>('');
@@ -63,6 +66,9 @@ function ProjectView({ workspaceId, projectId }: { workspaceId: string; projectI
     }
   }, [projectQuery.data]);
 
+  useEffect(() => {
+    if (selectedEnvId && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [selectedEnvId, hash]);
   const canUpdateProject = wsQuery.data?.permissions.includes('project:update') ?? false;
   const canArchiveProject = wsQuery.data?.permissions.includes('project:archive') ?? false;
   const canManageKeys = wsQuery.data?.permissions.includes('api_key:manage') ?? false;
@@ -119,8 +125,11 @@ function ProjectView({ workspaceId, projectId }: { workspaceId: string; projectI
   });
 
   const revokeKeyMutation = useMutation({
-    mutationFn: (keyId: string) =>
-      projectsApi.revokeApiKey(workspaceId, projectId, selectedEnvId, keyId),
+    mutationFn: (keyId: string) => {
+      disclosure.current++;
+      setRevealedRawKey(null);
+      return projectsApi.revokeApiKey(workspaceId, projectId, selectedEnvId, keyId);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: ['api-keys', workspaceId, projectId, selectedEnvId],
@@ -200,6 +209,20 @@ function ProjectView({ workspaceId, projectId }: { workspaceId: string; projectI
             </div>
           )}
 
+          {selectedEnvId && canManageKeys && (
+            <Connect
+              key={'connect' + selectedEnvId}
+              ws={workspaceId}
+              project={projectId}
+              environment={selectedEnvId}
+              hasKey={
+                !!keysQuery.data?.some(
+                  (k) => !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > Date.now()),
+                )
+              }
+            />
+          )}
+          <div id="monitoring" />
           <ProjectMonitoringSection
             workspaceId={workspaceId}
             projectId={projectId}
@@ -208,6 +231,7 @@ function ProjectView({ workspaceId, projectId }: { workspaceId: string; projectI
             onSelectEnvId={selectEnvironment}
           />
 
+          <div id="uptime" />
           {selectedEnvId && (
             <HealthChecks
               key={'checks' + selectedEnvId}
@@ -217,6 +241,7 @@ function ProjectView({ workspaceId, projectId }: { workspaceId: string; projectI
               manage={!!wsQuery.data?.permissions.includes('check:manage')}
             />
           )}
+          <div id="alerts" />
           {selectedEnvId && (
             <AlertRules
               key={selectedEnvId}

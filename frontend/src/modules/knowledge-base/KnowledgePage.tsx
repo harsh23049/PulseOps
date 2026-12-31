@@ -362,6 +362,11 @@ function Library({ ws }: { ws: string }) {
               }}
             >
               <h2 className="text-lg text-white">Upload document</h2>
+              <p className="text-xs text-slate-300">
+                Text, Markdown or searchable PDF up to 2 MiB. Queued files wait for a worker. Search
+                is available after indexing. Retry failed processing after checking the file and
+                service.
+              </p>
               <input
                 className={input}
                 aria-label="Document title"

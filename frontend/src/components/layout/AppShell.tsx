@@ -1,3 +1,19 @@
+import {
+  Activity,
+  LayoutDashboard,
+  Folders,
+  ChartLine,
+  BellRing,
+  Layers,
+  HeartPulse,
+  BookOpen,
+  ScanSearch,
+  Users,
+  Settings,
+  Menu,
+  UserRound,
+} from 'lucide-react';
+import { projectsApi } from '../../modules/projects/services/projectsApi';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -13,7 +29,8 @@ interface AppShellProps {
 }
 
 export function AppShell({ children, onVerifySession, isVerifyingSession }: AppShellProps) {
-  const { workspaceId } = useParams<{ workspaceId?: string }>();
+  const { workspaceId, projectId } = useParams();
+  const [open, toggle] = useState(false);
   const { logout, logoutAll } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -56,112 +73,166 @@ export function AppShell({ children, onVerifySession, isVerifyingSession }: AppS
 
   const workspaces = workspacesQuery.data ?? [];
 
+  const current = workspaces.find((w) => w.id === workspaceId);
+  const projects = useQuery({
+    queryKey: ['projects', workspaceId],
+    queryFn: () => projectsApi.list(workspaceId!),
+    enabled: !!current,
+  });
+  const base = '/workspaces/' + workspaceId;
+  const project = projectId ?? projects.data?.[0]?.id;
+  const target = base + '/projects' + (project ? '/' + project : '');
+  const links = [
+    ['Overview', base + '/overview', LayoutDashboard],
+    ['Projects', base + '/projects', Folders],
+    ['Monitoring', target + '#monitoring', ChartLine],
+    ['Alerts', target + '#alerts', BellRing],
+    ['Incidents', base + '/incidents', Layers],
+    ['Uptime', target + '#uptime', HeartPulse],
+    ['Knowledge base', base + '/knowledge', BookOpen],
+    ['AI investigations', base + '/overview#investigations', ScanSearch],
+    ['Members', base + '/members', Users],
+    ['Settings', base + '/settings', Settings],
+  ] as const;
+  const nav = (
+    <nav aria-label="Workspace" className="space-y-1 p-3">
+      <p className="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        Workspace
+      </p>
+      {links.map(([name, to, Icon]) => {
+        const active =
+          location.pathname + location.hash === to ||
+          (name === 'Incidents' && location.pathname.startsWith(to + '/')) ||
+          (name === 'Projects' && projectId && !location.hash);
+        return (
+          <Link
+            key={name}
+            onClick={() => toggle(false)}
+            className={
+              'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ' +
+              (active ? 'bg-emerald-400/10 text-emerald-300' : 'text-slate-300 hover:bg-slate-800')
+            }
+            aria-current={active ? 'page' : undefined}
+            to={to}
+          >
+            <Icon size={17} />
+            {name}
+          </Link>
+        );
+      })}
+    </nav>
+  );
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/60">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div className="flex flex-wrap items-center gap-4">
-            <Link to="/dashboard" className="flex items-center gap-2.5">
-              <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400">
-                PulseOps
-              </span>
-            </Link>
+    <div
+      className="min-h-screen"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') toggle(false);
+      }}
+    >
+      <a href="#content" className="sr-only focus:not-sr-only">
+        Skip to content
+      </a>
+      <header className="flex flex-wrap items-center gap-3 border-b border-slate-800 bg-slate-900 px-4 py-3">
+        {current && (
+          <button
+            className="secondary lg:hidden"
+            aria-label="Workspace navigation"
+            aria-expanded={open}
+            onClick={() => toggle(!open)}
+          >
+            <Menu size={18} />
+          </button>
+        )}
+        <Link className="flex items-center gap-2 font-semibold lg:w-48" to="/dashboard">
+          <Activity className="text-emerald-300" />
+          PulseOps
+        </Link>
+        <select
+          aria-label="Workspace switcher"
+          value={workspaceId ?? ''}
+          onChange={(e) => handleWorkspaceSwitch(e.target.value)}
+          className="max-w-44 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-emerald-500 focus:outline-none"
+        >
+          <option value="">All Workspaces</option>
+          {workspaces.map((ws) => (
+            <option key={ws.id} value={ws.id}>
+              {ws.name} ({ws.currentUserRole})
+            </option>
+          ))}
+        </select>
 
-            <select
-              aria-label="Workspace switcher"
-              value={workspaceId ?? ''}
-              onChange={(e) => handleWorkspaceSwitch(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-emerald-500 focus:outline-none"
-            >
-              <option value="">All Workspaces</option>
-              {workspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.name} ({ws.currentUserRole})
-                </option>
-              ))}
-            </select>
-
-            {workspaceId && (
-              <nav className="flex items-center gap-1 text-xs font-medium">
-                <Link
-                  to={`/workspaces/${workspaceId}/projects`}
-                  className={`rounded-md px-2.5 py-1.5 transition ${
-                    location.pathname.includes('/projects')
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Projects
-                </Link>
-                <Link
-                  to={`/workspaces/${workspaceId}/incidents`}
-                  className={`rounded-md px-2.5 py-1.5 ${location.pathname.includes('/incidents') ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}
-                >
-                  Incidents
-                </Link>
-                <Link
-                  to={`/workspaces/${workspaceId}/knowledge`}
-                  className={`rounded-md px-2.5 py-1.5 ${location.pathname.includes('/knowledge') ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}
-                >
-                  Knowledge base
-                </Link>
-                <Link
-                  to={`/workspaces/${workspaceId}/members`}
-                  className={`rounded-md px-2.5 py-1.5 transition ${
-                    location.pathname.includes('/members')
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Members
-                </Link>
-                <Link
-                  to={`/workspaces/${workspaceId}/settings`}
-                  className={`rounded-md px-2.5 py-1.5 transition ${
-                    location.pathname.includes('/settings')
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Settings
-                </Link>
-              </nav>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <NotificationBell />
-            {onVerifySession && (
-              <button
-                type="button"
-                onClick={onVerifySession}
-                disabled={isVerifyingSession}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:opacity-60"
-              >
-                {isVerifyingSession ? 'Refreshing...' : 'Verify session'}
-              </button>
-            )}
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <Link to="/account" className="flex items-center gap-2 text-sm">
+            <UserRound size={17} />
+            Account
+          </Link>
+          <NotificationBell />
+          {onVerifySession && (
             <button
               type="button"
-              onClick={() => void handleLogoutAll()}
-              disabled={isLoggingOut}
+              onClick={onVerifySession}
+              disabled={isVerifyingSession}
               className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:opacity-60"
             >
-              Log out all devices
+              {isVerifyingSession ? 'Refreshing...' : 'Verify session'}
             </button>
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              disabled={isLoggingOut}
-              className="rounded-lg bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-300 ring-1 ring-rose-500/30 transition hover:bg-rose-500/25 disabled:opacity-60"
-            >
-              Log out
-            </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleLogoutAll()}
+            disabled={isLoggingOut}
+            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 disabled:opacity-60"
+          >
+            Log out all devices
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            disabled={isLoggingOut}
+            className="rounded-lg bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-300 ring-1 ring-rose-500/30 transition hover:bg-rose-500/25 disabled:opacity-60"
+          >
+            Log out
+          </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">{children}</main>
+      <div className="flex flex-col lg:flex-row">
+        {current && (
+          <aside
+            className={
+              (open ? 'block' : 'hidden') +
+              ' shrink-0 border-r border-slate-800 lg:block lg:min-h-screen lg:w-56'
+            }
+          >
+            {nav}
+          </aside>
+        )}
+        <main id="content" className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 lg:px-8">
+          {current && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
+              <Link to={base + '/overview'}>{current.name}</Link>
+              {projectId && (
+                <>
+                  <span>/</span>
+                  <select
+                    aria-label="Current project"
+                    className="rounded border border-slate-700 bg-slate-900 p-2"
+                    value={projectId}
+                    onChange={(e) => navigate(base + '/projects/' + e.target.value + location.hash)}
+                  >
+                    {projects.data?.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </div>
+          )}
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

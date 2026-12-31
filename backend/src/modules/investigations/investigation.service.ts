@@ -1,3 +1,4 @@
+import { budget, reservation } from './budget';
 import type { IncidentInvestigation, Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { env } from '../../config/env';
@@ -260,7 +261,19 @@ export async function processInvestigation(id: string) {
       if (!saved.count) return;
       await tx.investigationExecution.updateMany({
         where: execution,
-        data: { error, endedAt: now },
+        data: {
+          error,
+          endedAt: now,
+          ...(!error
+            ? {
+                inputTokens: Number.isInteger(data.inputTokens) ? Number(data.inputTokens) : null,
+                outputTokens: Number.isInteger(data.outputTokens)
+                  ? Number(data.outputTokens)
+                  : null,
+                totalTokens: Number.isInteger(data.tokens) ? Number(data.tokens) : null,
+              }
+            : {}),
+        },
       });
       if (retry) return;
       const cfg = await tx.investigationSettings.findUnique({ where: { workspaceId } });
@@ -322,6 +335,22 @@ export async function processInvestigation(id: string) {
       kind,
       value: JSON.stringify(content),
     }));
+    const allowed = await db.$transaction(async (tx) => {
+      await lock(tx, workspaceId);
+      const b = await budget(workspaceId, tx);
+      if (b.charged + reservation > b.limit) return false;
+      const claimed = await tx.investigationExecution.updateMany({
+        where: {
+          ...execution,
+          endedAt: null,
+          dispatchedAt: null,
+          investigation: { ...fence, due: { gt: new Date(Date.now() + 95000) } },
+        },
+        data: { reserved: reservation, dispatchedAt: new Date() },
+      });
+      return claimed.count === 1;
+    });
+    if (!allowed) return finish('TOKEN_BUDGET');
     const result = await call(
       'investigate',
       { model: row.model, evidence: payload },

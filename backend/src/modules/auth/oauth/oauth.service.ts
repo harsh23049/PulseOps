@@ -1,3 +1,4 @@
+import { prisma as db } from '../../../infrastructure/database/prisma';
 import { Prisma } from '@prisma/client';
 import { env } from '../../../config/env';
 import { AppError } from '../../../utils/AppError';
@@ -62,6 +63,21 @@ async function resolveGoogleLoginUser(identity: VerifiedGoogleIdentity) {
   }
 }
 
+async function recent(userId: string, session?: string) {
+  if (!session) throw new AppError('Verify email and sign in again to link Google', 403, 'REAUTH');
+  const first = await db.userSession.findFirst({
+    where: { userId, sessionFamilyId: session, user: { emailVerified: true } },
+    orderBy: { createdAt: 'asc' },
+  });
+  if (
+    !first ||
+    +first.createdAt < Date.now() - 600000 ||
+    !(await db.userSession.findFirst({
+      where: { userId, sessionFamilyId: session, revokedAt: null, expiresAt: { gt: new Date() } },
+    }))
+  )
+    throw new AppError('Verify email and sign in again to link Google', 403, 'REAUTH');
+}
 export const oauthService = {
   async initiateGoogleLogin() {
     googleOAuthProvider.ensureConfigured();
@@ -108,11 +124,13 @@ export const oauthService = {
     return authService.createSessionForUser(user);
   },
 
-  async initiateGoogleLink(userId: string) {
+  async initiateGoogleLink(userId: string, session?: string) {
+    await recent(userId, session);
     googleOAuthProvider.ensureConfigured();
 
     const { state, codeChallenge, cookieToken } = await createOAuthTransaction({
       flow: 'link',
+      session,
       userId,
     });
     const authorizationUrl = googleOAuthProvider.getAuthorizationUrl({
@@ -160,6 +178,9 @@ export const oauthService = {
       redirectUri: env.GOOGLE_LINK_CALLBACK_URL,
     });
 
+    await recent(transaction.userId, transaction.session);
+    if (!identity.emailVerified)
+      throw new AppError('Verified Google identity required', 403, 'EMAIL_NOT_VERIFIED');
     const existingOAuth = await oauthRepository.findOAuthAccount(
       identity.provider,
       identity.providerAccountId,

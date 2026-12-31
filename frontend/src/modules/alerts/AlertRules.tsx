@@ -188,6 +188,10 @@ function RuleEditor({
         </button>
       </div>
       {problem && <p role="alert">{problem}</p>}
+      <p className="text-xs text-slate-400 sm:col-span-2">
+        Each evaluation compares the selected metric over the trailing window. Too few requests
+        produce insufficient data. Consecutive breaches trigger an alert.
+      </p>
       {rule && <p>Saving starts a new evaluation sequence.</p>}
     </form>
   );

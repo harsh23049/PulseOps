@@ -84,3 +84,7 @@ The source constraint requires exactly the matching pair of alert or check forei
 ## Migration 12
 
 IncidentInvestigation links the immutable history of a run to Incident, requester and composite workspace/project/environment keys. One partial unique index guards active incident runs. InvestigationExecution records each attempt. InvestigationEvidence keys snapshots by run and label. InvestigationFeedback stores append-only reviews with nullable author references. InvestigationSettings stores workspace limits and optional severity triggers. Notification has a unique investigation and user pair. See [retention and recovery](investigations.md).
+
+## Migration 13 · 20261229010000_product
+
+MailDelivery stores purpose, user reference, optional invitation or unique notification ID, unique token digest, lease deadline, attempt count and terminal timestamps. The worker rechecks soft references before dispatch. User incidentMail and investigationMail default off. Existing email_verified values remain unchanged. InvestigationSettings.dailyTokens controls the rolling cap. InvestigationExecution adds dispatchedAt, reserved and nullable provider input, output and total counts. Earlier rows have no reconstructed usage.

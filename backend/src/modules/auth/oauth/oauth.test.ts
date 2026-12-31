@@ -356,6 +356,7 @@ describe('Google OAuth 2.0 Integration & Security Tests', () => {
     const user1 = await prisma.user.create({
       data: {
         name: 'User One',
+        emailVerified: true,
         email: uniqueEmail('link1'),
         passwordHash: 'pw1',
       },
@@ -363,6 +364,7 @@ describe('Google OAuth 2.0 Integration & Security Tests', () => {
     const user2 = await prisma.user.create({
       data: {
         name: 'User Two',
+        emailVerified: true,
         email: uniqueEmail('link2'),
         passwordHash: 'pw2',
       },
@@ -377,10 +379,22 @@ describe('Google OAuth 2.0 Integration & Security Tests', () => {
       name: 'Google Alias',
     });
 
+    const { oauthService } = await import('./oauth.service');
+    await expect(oauthService.initiateGoogleLink(user1.id)).rejects.toMatchObject({
+      code: 'REAUTH',
+    });
+    await prisma.userSession.createMany({
+      data: [user1, user2].map((u) => ({
+        userId: u.id,
+        sessionFamilyId: u.id,
+        refreshTokenHash: crypto.randomUUID(),
+        expiresAt: new Date(Date.now() + 60000),
+      })),
+    });
     // User 1 links Google account explicitly
     const linkInit1 = await request(app)
       .get('/api/v1/auth/google/link')
-      .set('Authorization', `Bearer ${generateAccessToken(user1.id)}`)
+      .set('Authorization', `Bearer ${generateAccessToken(user1.id, user1.id)}`)
       .set('Accept', 'application/json');
 
     expect(linkInit1.status).toBe(200);
@@ -407,7 +421,7 @@ describe('Google OAuth 2.0 Integration & Security Tests', () => {
     // User 2 attempting to link the same Google sub must be rejected with 409
     const linkInit2 = await request(app)
       .get('/api/v1/auth/google/link')
-      .set('Authorization', `Bearer ${generateAccessToken(user2.id)}`)
+      .set('Authorization', `Bearer ${generateAccessToken(user2.id, user2.id)}`)
       .set('Accept', 'application/json');
     const linkState2 = new URL(linkInit2.body.data.authorizationUrl as string).searchParams.get(
       'state',

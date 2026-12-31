@@ -1,3 +1,6 @@
+import { InvestigationSettings, type Config } from '../../InvestigationSettings';
+import { apiClient } from '../../../lib/axios';
+import { useSummary } from '../../Overview';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -29,6 +32,21 @@ export function WorkspaceSettingsPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const aiPath = '/workspaces/' + workspaceId + '/investigation-settings';
+  const summary = useSummary(workspaceId);
+  const ai = useQuery({
+    queryKey: [aiPath],
+    queryFn: async () =>
+      (await apiClient.get(aiPath)).data.data as { enabled: boolean; config: Config },
+    retry: false,
+  });
+  const updateAI = useMutation({
+    mutationFn: (data: object) => apiClient.put(aiPath, data),
+    onSuccess: async () => {
+      await ai.refetch();
+      await summary.refetch();
+    },
+  });
   const wsQuery = useQuery({
     queryKey: ['workspace', workspaceId],
     queryFn: () => workspacesApi.getOne(workspaceId),
@@ -101,6 +119,40 @@ export function WorkspaceSettingsPage() {
             <RoleBadge role={workspace.currentUserRole} />
           </div>
 
+          {workspace.permissions.includes('incident:manage') && (
+            <section className="panel space-y-3 text-sm">
+              <h2 className="text-base font-semibold">AI and usage</h2>
+              {ai.error ? (
+                <p role="alert">Settings unavailable</p>
+              ) : (
+                ai.data && (
+                  <>
+                    <p>
+                      {ai.data.enabled
+                        ? 'Provider configured'
+                        : 'AI configuration required. Ask your operator to enable the provider.'}
+                    </p>
+                    <InvestigationSettings
+                      config={ai.data.config}
+                      save={(data) => updateAI.mutate(data)}
+                    />
+                    {updateAI.error ? (
+                      <p role="alert">{extractApiErrorMessage(updateAI.error)}</p>
+                    ) : (
+                      updateAI.isSuccess && <p>Settings saved</p>
+                    )}
+                  </>
+                )
+              )}
+              {summary.data?.usage && (
+                <p>
+                  {summary.data.usage.charged} of {summary.data.usage.limit} tokens used or reserved
+                  over 24 hours. Each dispatch requires {summary.data.usage.reservation} available
+                  tokens.
+                </p>
+              )}
+            </section>
+          )}
           <section className="rounded-xl border border-slate-800 bg-slate-900/70 p-6">
             <h2 className="text-base font-semibold text-white">General</h2>
             {!canUpdate && (
@@ -163,7 +215,10 @@ export function WorkspaceSettingsPage() {
               </p>
               <button
                 type="button"
-                onClick={() => archiveMutation.mutate()}
+                onClick={() =>
+                  confirm('Archive this workspace and remove access for all members?') &&
+                  archiveMutation.mutate()
+                }
                 disabled={archiveMutation.isPending}
                 className="mt-4 rounded-lg bg-rose-500/20 px-4 py-2 text-sm font-medium text-rose-300 ring-1 ring-rose-500/40 hover:bg-rose-500/30 disabled:opacity-60"
               >

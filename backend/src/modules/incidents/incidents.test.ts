@@ -478,6 +478,27 @@ describe('Investigation boundary', () => {
     await processInvestigation(r[0].id);
     expect((await run(id)).status).toBe(429);
   });
+  it('retains the full reservation on ambiguous failures and refuses a second dispatch', async () => {
+    const { id } = await open();
+    await db.investigationSettings.create({ data: { workspaceId, dailyTokens: 36096 } });
+    const key = (await run(id)).body.data.id;
+    vi.mocked(processor.call).mockResolvedValueOnce({ error: 'TEMPORARY' });
+    await processInvestigation(key);
+    await db.incidentInvestigation.update({ where: { id: key }, data: { due: now } });
+    await processInvestigation(key);
+    const row = await db.incidentInvestigation.findUniqueOrThrow({
+      where: { id: key },
+      include: { executions: true },
+    });
+    expect(row.failure).toBe('TOKEN_BUDGET');
+    expect(row.executions.filter((e) => e.dispatchedAt)).toHaveLength(1);
+    expect(row.executions.every((e) => e.totalTokens === null)).toBe(true);
+  });
+  it('keeps negation and order without copying arbitrary credentials or contacts', () => {
+    expect(
+      terms('database not healthy after deployment no timeout jane@example.net sk_test_123'),
+    ).toBe('database not healthy after deployment no timeout');
+  });
   it('rejects forged citations and excludes raw secrets from text', () => {
     expect(responseSchema(['E1']).safeParse(fixture).success).toBe(false);
     expect(terms('Authorization: Bearer abc123 jane@example.com api timeout')).toBe('api timeout');

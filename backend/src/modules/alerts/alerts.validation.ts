@@ -9,20 +9,32 @@ import {
 import { z } from 'zod';
 
 const integer = (min: number, max: number) => z.number().int().min(min).max(max);
-const fields = z.object({
+const editable = z.object({
   name: z.string().trim().min(1).max(100),
-  description: z.string().trim().max(500).nullable().default(null),
+  description: z.string().trim().max(500).nullable(),
   metric: z.nativeEnum(AlertMetric),
   operator: z.nativeEnum(AlertOperator),
   threshold: z.number().finite().nonnegative().max(1_000_000_000),
-  windowSeconds: integer(5, 86400).default(300),
-  frequencySeconds: integer(5, 3600).default(60),
-  minSamples: integer(1, 1_000_000).default(1),
-  breachCount: integer(1, 100).default(1),
-  recoveryCount: integer(1, 100).default(1),
-  cooldownSeconds: integer(0, 86400).default(300),
-  severity: z.nativeEnum(AlertSeverity).default('WARNING'),
-  enabled: z.boolean().default(true),
+  windowSeconds: integer(5, 86400),
+  frequencySeconds: integer(5, 3600),
+  minSamples: integer(1, 1_000_000),
+  breachCount: integer(1, 100),
+  recoveryCount: integer(1, 100),
+  cooldownSeconds: integer(0, 86400),
+  severity: z.nativeEnum(AlertSeverity),
+  enabled: z.boolean(),
+});
+// Zod 4 applies defaults even to omitted optional fields. Keep them out of PATCH.
+const fields = editable.extend({
+  description: editable.shape.description.default(null),
+  windowSeconds: editable.shape.windowSeconds.default(300),
+  frequencySeconds: editable.shape.frequencySeconds.default(60),
+  minSamples: editable.shape.minSamples.default(1),
+  breachCount: editable.shape.breachCount.default(1),
+  recoveryCount: editable.shape.recoveryCount.default(1),
+  cooldownSeconds: editable.shape.cooldownSeconds.default(300),
+  severity: editable.shape.severity.default('WARNING'),
+  enabled: editable.shape.enabled.default(true),
 });
 export const ruleConfig = fields.strict().superRefine((r, ctx) => {
   function invalid(path: string, message: string) {
@@ -35,7 +47,7 @@ export const ruleConfig = fields.strict().superRefine((r, ctx) => {
   if (r.metric.endsWith('_LATENCY') && r.threshold > 86400000)
     invalid('threshold', 'Maximum is 86400000 ms');
 });
-export const patchConfig = fields
+export const patchConfig = editable
   .partial()
   .extend({ version: integer(1, 2147483647) })
   .strict()

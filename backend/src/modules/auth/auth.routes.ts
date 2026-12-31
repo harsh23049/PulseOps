@@ -1,3 +1,4 @@
+import { account } from './account';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
 import { validateCsrfOrigin } from '../../middleware/csrfOrigin';
@@ -12,6 +13,7 @@ import { oauthRouter } from './oauth/oauth.routes';
 
 const authRouter = Router();
 
+authRouter.use('/account', account);
 authRouter.post('/register', registerRateLimiter, asyncHandler(authController.register));
 authRouter.post('/login', loginRateLimiter, asyncHandler(authController.login));
 authRouter.post(

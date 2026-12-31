@@ -19,6 +19,11 @@ const optionalNonEmptyString = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    SMTP_HOST: optionalNonEmptyString,
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_FROM: z.string().email().optional(),
+    SMTP_USER: optionalNonEmptyString,
+    SMTP_PASSWORD: optionalNonEmptyString,
     AI_INVESTIGATION_ENABLED: z.enum(['true', 'false']).default('false'),
     AI_CONCURRENCY: z.coerce.number().int().min(1).max(6).default(2),
     AI_EVIDENCE_BYTES: z.coerce.number().int().min(3000).max(16000).default(9000),

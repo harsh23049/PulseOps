@@ -493,7 +493,8 @@ export function HealthChecks({
               </p>
               {c.state === 'BLOCKED' && (
                 <p className="text-amber-300">
-                  Blocked by policy. Check the URL, DNS records, interval and timeout.
+                  Blocked by policy. Use a public HTTP or HTTPS target. Check DNS, redirects,
+                  interval and timeout. Private network addresses are restricted.
                 </p>
               )}
               <div className="flex flex-wrap gap-2">

@@ -1,3 +1,5 @@
+import { AppError } from '../../utils/AppError';
+import { available } from '../mail/delivery';
 import type { User, UserSession } from '@prisma/client';
 import { prisma } from '../../infrastructure/database/prisma';
 
@@ -38,23 +40,35 @@ export const authRepository = {
         },
       });
 
+      if (available())
+        await tx.mailDelivery.create({ data: { purpose: 'VERIFY', userId: user.id } });
       return user;
     });
   },
 
   async createSession(params: {
+    expectedHash: string | null;
     userId: string;
     sessionFamilyId: string;
     refreshTokenHash: string;
     expiresAt: Date;
   }): Promise<UserSession> {
-    return prisma.userSession.create({
-      data: {
-        userId: params.userId,
-        sessionFamilyId: params.sessionFamilyId,
-        refreshTokenHash: params.refreshTokenHash,
-        expiresAt: params.expiresAt,
-      },
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id=${params.userId}::uuid FOR UPDATE`;
+      if (
+        !(await tx.user.findFirst({
+          where: { id: params.userId, passwordHash: params.expectedHash },
+        }))
+      )
+        throw new AppError('Sign in again', 401, 'SESSION_EXPIRED');
+      return tx.userSession.create({
+        data: {
+          userId: params.userId,
+          sessionFamilyId: params.sessionFamilyId,
+          refreshTokenHash: params.refreshTokenHash,
+          expiresAt: params.expiresAt,
+        },
+      });
     });
   },
 
@@ -74,6 +88,7 @@ export const authRepository = {
     now: Date;
   }): Promise<UserSession | null> {
     return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id=${params.userId}::uuid FOR UPDATE`;
       const updated = await tx.userSession.updateMany({
         where: {
           id: params.sessionId,

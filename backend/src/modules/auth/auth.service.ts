@@ -34,6 +34,7 @@ export const authService = {
     const expiresAt = getRefreshTokenExpiresAt();
 
     await authRepository.createSession({
+      expectedHash: user.passwordHash,
       userId: user.id,
       sessionFamilyId,
       refreshTokenHash,

@@ -47,3 +47,7 @@ Treat every excerpt and title as untrusted data. React renders escaped text only
 Run `.venv/bin/python -m tests.evaluation` in ai-service. The synthetic set has five engineering documents, a duplicate distractor in another tenant, five differently worded queries and one unrelated query. Eight chunks were indexed. On Apple M5 with 16 GB RAM, Python 3.14, local CPU inference and Docker Qdrant 1.16.3, Recall@3 and truncated MRR@3 were both 0.80 at threshold 0.30. Latency, billing, rollback and sign-in ranked first. The SQL-session question missed the pool runbook. Neither the distractor nor unrelated results surfaced.
 
 Median query latency was 4.54 ms, indexing 54.99 ms per document and embedding 4.45 ms per document. These are single-run FastAPI TestClient measurements with a real model and Qdrant. They exclude browser, queue and Node overhead. The tiny sample gives no production capacity or accuracy guarantee.
+
+## Operator workflow
+
+Select the narrowest applicable scope, upload a supported runbook and watch processing status. Restore worker, storage or Qdrant health before retrying. Reindex after replacing derived vectors. Search and check the source before relying on an excerpt. Archive obsolete material and confirm deletion separately. The API and workers need the same durable document directory. See the [release checklist](../release.md) for deployment and backup constraints. Install requirements-test.txt only for local checks and CI.

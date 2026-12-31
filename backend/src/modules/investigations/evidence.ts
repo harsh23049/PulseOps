@@ -7,12 +7,18 @@ import { retrieve } from '../knowledge-base/knowledge.service';
 
 // Project only known engineering terms from untrusted text. Never send raw routes or comments.
 const vocabulary = new Set(
-  'api server error errors spike failures failure failed unavailable service availability health check timeout latency response slow time high elevated rate request requests connection connections pooling pool saturation exhaustion database sql query queue backlog cache memory cpu pressure network upstream downstream dependency dependencies outage recovery recovered rollback release deployment version increase decrease limit retry retries traffic load capacity status inspect verify reduce restore restart monitor trace logs authentication payment checkout login billing gateway proxy redis postgres worker incident resolved'.split(
+  'no not without never before after during despite healthy failed because denied refused exhausted connections tls dns rollback retry retries api server error errors spike failures failure failed unavailable service availability health check timeout latency response slow time high elevated rate request requests connection connections pooling pool saturation exhaustion database sql query queue backlog cache memory cpu pressure network upstream downstream dependency dependencies outage recovery recovered rollback release deployment version increase decrease limit retry retries traffic load capacity status inspect verify reduce restore restart monitor trace logs authentication payment checkout login billing gateway proxy redis postgres worker incident resolved'.split(
     ' ',
   ),
 );
 export function terms(text?: string | null) {
-  return [...new Set((text?.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) => vocabulary.has(w)))]
+  return (
+    text
+      ?.toLowerCase()
+      .replace(/\S*[@:=/0-9]\S*/g, ' ')
+      .match(/[a-z]+/g) ?? []
+  )
+    .filter((w) => vocabulary.has(w))
     .slice(0, 32)
     .join(' ');
 }
@@ -258,7 +264,7 @@ export async function collect(
         const key =
           (/^(GET|POST|HEAD|PUT|PATCH|DELETE|OPTIONS)$/.test(r.method) ? r.method : 'HTTP') +
           ' ' +
-          (terms(r.route).slice(0, 60) || 'other');
+          (terms(r.route.replaceAll('/', ' ')).slice(0, 60) || 'other');
         endpoints.set(key, (endpoints.get(key) ?? 0) + 1);
       }
     }

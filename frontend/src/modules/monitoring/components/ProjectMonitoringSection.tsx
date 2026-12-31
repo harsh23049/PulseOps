@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
+  Legend,
   Area,
   AreaChart,
   CartesianGrid,
@@ -142,7 +143,7 @@ export function ProjectMonitoringSection({
         <div>
           <h2 className="text-base font-semibold text-white">API Monitoring &amp; Telemetry</h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Real-time metrics computed from ingested Express SDK events.
+            Completed requests from your Express SDK. Error rate counts HTTP 5xx responses.
           </p>
         </div>
 
@@ -220,7 +221,7 @@ export function ProjectMonitoringSection({
             {`const { PulseOps } = require('pulseops-node');
 const pulseops = new PulseOps({
   apiKey: process.env.PULSEOPS_API_KEY,
-  endpoint: '${window.location.origin.replace(/:\d+$/, ':4000')}',
+  endpoint: '${new URL(import.meta.env.VITE_API_URL || '/api/v1', window.location.origin).origin}',
   serviceName: 'my-express-api',
 });
 app.use(pulseops.middleware());`}
@@ -235,7 +236,7 @@ app.use(pulseops.middleware());`}
                 {summary.totalRequests.toLocaleString()}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                {summary.successfulRequests.toLocaleString()} successful
+                {summary.successfulRequests.toLocaleString()} non-5xx
               </p>
             </div>
 
@@ -278,9 +279,10 @@ app.use(pulseops.middleware());`}
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               Request &amp; Error Volume
             </h3>
-            <div className="mt-3 h-56 w-full">
+            <div aria-label="Requests and HTTP 5xx errors over time" className="mt-3 h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartData}>
+                  <Legend />
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                   <XAxis dataKey="label" stroke="#64748b" fontSize={11} />
                   <YAxis stroke="#64748b" fontSize={11} allowDecimals={false} />
@@ -294,7 +296,7 @@ app.use(pulseops.middleware());`}
                   <Area
                     type="monotone"
                     dataKey="totalRequests"
-                    name="Total Requests"
+                    name="Requests"
                     stroke="#10b981"
                     fill="#10b981"
                     fillOpacity={0.18}

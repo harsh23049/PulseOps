@@ -57,7 +57,8 @@ export function LoginPage() {
     setServerError(null);
     try {
       await login(values);
-      navigate(from, { replace: true });
+      const hash = (location.state as { from?: { hash?: string } } | null)?.from?.hash;
+      navigate(from === '/verify' && hash ? from + hash : from, { replace: true });
     } catch (err) {
       setServerError(extractApiErrorMessage(err, 'Unable to sign in'));
     }
@@ -72,6 +73,9 @@ export function LoginPage() {
     >
       <div className="space-y-4">
         <GoogleOAuthButton />
+        <Link className="block mt-4 text-sm text-emerald-300" to="/forgot">
+          Forgot password?
+        </Link>
 
         <div className="relative flex items-center py-1">
           <div className="flex-grow border-t border-slate-800" />

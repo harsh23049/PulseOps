@@ -57,3 +57,7 @@ Configure KNOWLEDGE_SECRET on API, worker and FastAPI and share KNOWLEDGE_STORAG
 ## Investigation queue
 
 The investigations consumer takes only a strict UUID payload. The PostgreSQL due scan and 135-second lease recover lost dispatch and interrupted processing. A single workspace claim can analyze at a time. Completion commits member inbox rows with dispatchPending. See [lease fencing, budgets and external call ambiguity](investigations.md).
+
+## Transactional email
+
+The mail queue accepts only a delivery UUID. The dispatcher looks back one hour for eligible notices missing a delivery, takes up to 100 and schedules up to 50 due rows. Two jobs per worker can run concurrently. A database claim leases each delivery for two minutes. Delivery rechecks membership, preference or invitation validity. SMTP uses plain text, fixed subjects and a stable message ID. Links are generated at send time. Only digests persist. SMTP failures retry after 30 and 60 seconds, with three attempts and a one-hour age bound. An ambiguous SMTP acceptance followed by a crash can duplicate a message. Monitor failedAt, oldest due time and worker liveness. Missing SMTP leaves delivery unavailable.

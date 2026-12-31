@@ -2,6 +2,16 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Phase 8 · Product and release preparation
+
+The [walkthrough](docs/product.md) covers the public landing page, account and workspace setup, SDK, demo service and incident workflow. The React shell shares workspace context and keeps existing deep links. Workspace overview loads authorized PostgreSQL metrics through one bounded endpoint. SMTP is optional and handled by BullMQ. See [account policy](docs/security.md), [investigation ledger](docs/architecture/investigations.md) and [deployment gates](docs/release.md).
+
+The product audit identified fragmented navigation, unclear local SDK distribution, missing workspace totals, inaccurate success labeling, gaps in recovery and team delivery, an oversized entry bundle and no workspace token reservation. The upgrade also exposed Zod defaults overwriting omitted alert and check settings. Separate patch validators now protect edits.
+
+Local verification passed 249 tests, up from 238 (10 SDK, 187 backend, 16 browser and 36 Python). All four builds and typechecks, ESLint, Ruff lint and format checks passed. Two axe samples returned no violations. The local SMTP and persisted-role flow and the compiled SDK operational flow ran in separate isolated browser suites. Real MiniLM Recall@3 and MRR@3 were both 0.80. The test-provider investigation saved seven evidence items in 4,159 ms. Ten deterministic evaluation cases matched expected outcomes. See [measured frontend and overview performance](docs/architecture/performance.md#phase-8-browser-sample).
+
+Prisma validation succeeded and both local databases have 13 migrations with no drift. npm audits returned zero findings. Test-only Pillow remains flagged and npm ls flags Prisma's exact transitive pins against overrides. The dark palette is retained. Live Gemini, interactive Google consent, external SMTP, production capacity, publication and deployment remain unverified. The following phase entries are historical snapshots.
+
 ## Delivery Phase 7 — AI-powered incident investigation
 
 The [investigation workflow](docs/architecture/investigations.md) is advisory and defaults off. Express derives scope and snapshots authenticated evidence. BullMQ reconciles durable jobs. FastAPI uses the official Google GenAI SDK and an explicit response schema. The React incident panel supports citations, review and history. Migration 12 is current on both local databases. No live Gemini key was available. Real model behavior and cost remain unverified.

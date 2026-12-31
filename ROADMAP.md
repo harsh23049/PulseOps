@@ -12,7 +12,8 @@ Development roadmap for **PulseOps**, tracking completed milestones and upcoming
 6. **Phase 5 — Redis, BullMQ and Scalability (completed).** [Distributed workers](docs/architecture/distributed-workers.md), expiring OAuth grants, shared quotas, session revocation, durable inbox dispatch and opt-in retention.
 7. **Phase 6 — Knowledge base and RAG infrastructure.** [Document lifecycle and semantic retrieval](docs/architecture/knowledge-base.md) delivered.
 8. **Phase 7 — AI-powered incident investigation.** [Advisory workflow](docs/architecture/investigations.md) implemented and verified with an isolated provider. Live Gemini verification awaits credentials and usage approval.
-9. **Phase 8 next — Product Completion.** Plan retention tuning, Google linking UI, live provider verification, bundle optimization and deployment separately.
+9. **Phase 8 — Product completion.** Unified navigation, workspace metrics, SDK onboarding, account security, SMTP delivery, team controls, AI reservations, dependency upgrades and route splitting. See [walkthrough](docs/product.md).
+10. **Phase 9 — Production deployment awaits approval.** Follow the [release checklist](docs/release.md). Verify shared storage, network isolation, capacity, retention and recovery, OAuth, mail delivery and live provider behavior. SDK publication and infrastructure provisioning require separate approval.
 
 ## Original development phases
 

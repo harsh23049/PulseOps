@@ -109,6 +109,8 @@ test.describe('API Monitoring & Telemetry Dashboard E2E', () => {
     });
     expect(ingestRes.status()).toBe(202);
 
+    await page.getByRole('button', { name: 'Check now', exact: true }).first().click();
+    await expect(page.getByText('Telemetry received for this environment.')).toBeVisible();
     // Refresh monitoring section and verify real aggregated metrics
     await monitoringSection.getByRole('button', { name: 'Refresh' }).click();
     await expect(monitoringSection.getByText('Total Requests')).toBeVisible();

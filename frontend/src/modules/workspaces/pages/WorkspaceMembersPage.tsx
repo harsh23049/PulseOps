@@ -1,3 +1,4 @@
+import { apiClient } from '../../../lib/axios';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -23,7 +24,8 @@ export function WorkspaceMembersPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
-  const [devToken, setDevToken] = useState<string | null>(null);
+  const [inviteSecret, setInviteSecret] = useState<{ scope: string; value?: string }>();
+  const devToken = inviteSecret?.scope === workspaceId ? inviteSecret?.value : undefined;
   const [transferTargetId, setTransferTargetId] = useState('');
 
   const wsQuery = useQuery({
@@ -64,7 +66,7 @@ export function WorkspaceMembersPage() {
     mutationFn: (values: InviteForm) => workspacesApi.inviteMember(workspaceId, values),
     onSuccess: (res) => {
       setActionError(null);
-      setDevToken(res.devInviteToken ?? null);
+      setInviteSecret({ scope: workspaceId, value: res.devInviteToken });
       reset({ email: '', role: 'MEMBER' });
       void queryClient.invalidateQueries({ queryKey: ['workspace-invitations', workspaceId] });
     },
@@ -73,6 +75,12 @@ export function WorkspaceMembersPage() {
     },
   });
 
+  const resend = useMutation({
+    mutationFn: (id: string) =>
+      apiClient.post('/workspaces/' + workspaceId + '/invitations/' + id + '/resend'),
+    onError: (e) => setActionError(extractApiErrorMessage(e)),
+    onSuccess: () => setActionError(null),
+  });
   const revokeInviteMutation = useMutation({
     mutationFn: (invitationId: string) => workspacesApi.revokeInvitation(workspaceId, invitationId),
     onSuccess: () => {
@@ -195,7 +203,10 @@ export function WorkspaceMembersPage() {
                         {canRemove && canManageTarget && (
                           <button
                             type="button"
-                            onClick={() => removeMutation.mutate(member.id)}
+                            onClick={() =>
+                              confirm('Remove ' + member.email + ' from this workspace?') &&
+                              removeMutation.mutate(member.id)
+                            }
                             className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-500/20"
                           >
                             Remove
@@ -276,9 +287,24 @@ export function WorkspaceMembersPage() {
                             Expires {new Date(inv.expiresAt).toLocaleDateString()}
                           </p>
                         </div>
+                        {(currentRole === 'OWNER' || inv.role === 'MEMBER') && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={resend.isPending}
+                            onClick={() => resend.mutate(inv.id)}
+                          >
+                            {resend.isSuccess && resend.variables === inv.id
+                              ? 'Email queued'
+                              : 'Resend'}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => revokeInviteMutation.mutate(inv.id)}
+                          onClick={() =>
+                            confirm('Revoke this invitation?') &&
+                            revokeInviteMutation.mutate(inv.id)
+                          }
                           className="text-xs text-rose-400 hover:text-rose-300"
                         >
                           Revoke
@@ -314,7 +340,10 @@ export function WorkspaceMembersPage() {
                 <button
                   type="button"
                   disabled={!transferTargetId || transferMutation.isPending}
-                  onClick={() => transferMutation.mutate(transferTargetId)}
+                  onClick={() =>
+                    confirm('Transfer workspace ownership?') &&
+                    transferMutation.mutate(transferTargetId)
+                  }
                   className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
                 >
                   Transfer ownership

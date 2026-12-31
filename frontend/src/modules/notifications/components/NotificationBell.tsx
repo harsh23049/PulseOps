@@ -1,12 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { extractApiErrorMessage } from '../../auth/services/authApi';
 import { RoleBadge } from '../../workspaces/components/RoleBadge';
 import { notificationsApi } from '../services/notificationsApi';
 
 export function NotificationBell() {
+  const trigger = useRef<HTMLButtonElement>(null),
+    popup = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    if (isOpen) popup.current?.focus();
+  }, [isOpen]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -78,6 +83,7 @@ export function NotificationBell() {
     <div className="relative">
       <button
         type="button"
+        ref={trigger}
         aria-label="Notifications"
         aria-expanded={isOpen}
         onClick={() => {
@@ -114,8 +120,16 @@ export function NotificationBell() {
       {isOpen && (
         <div
           role="dialog"
+          ref={popup}
+          tabIndex={-1}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setIsOpen(false);
+              trigger.current?.focus();
+            }
+          }}
           aria-label="Notifications panel"
-          className="absolute right-0 z-50 mt-2 w-80 rounded-xl border border-slate-800 bg-slate-900 shadow-2xl sm:w-96"
+          className="fixed inset-x-3 top-20 z-50 mt-2 max-h-[75vh] overflow-y-auto sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto rounded-xl border border-slate-800 bg-slate-900 shadow-2xl sm:w-96"
         >
           <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
             <h2 className="text-sm font-semibold text-white">Notifications</h2>

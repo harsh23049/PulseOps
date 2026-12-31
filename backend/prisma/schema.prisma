@@ -33,20 +33,23 @@ enum NotificationType {
 }
 
 model User {
-  requests         IncidentInvestigation[]
-  reviews          InvestigationFeedback[]
-  knowledge        KnowledgeDocument[]
-  acknowledgements Incident[]              @relation("AcknowledgedBy")
-  resolutions      Incident[]              @relation("ResolvedBy")
-  incidentEvents   IncidentEvent[]
-  comments         IncidentComment[]
-  id               String                  @id @default(uuid()) @db.Uuid
-  name             String                  @db.VarChar(120)
-  email            String                  @unique @db.VarChar(255)
-  passwordHash     String?                 @map("password_hash")
-  emailVerified    Boolean                 @default(false) @map("email_verified")
-  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  delivery          MailDelivery[]
+  incidentMail      Boolean                 @default(false)
+  investigationMail Boolean                 @default(false)
+  requests          IncidentInvestigation[]
+  reviews           InvestigationFeedback[]
+  knowledge         KnowledgeDocument[]
+  acknowledgements  Incident[]              @relation("AcknowledgedBy")
+  resolutions       Incident[]              @relation("ResolvedBy")
+  incidentEvents    IncidentEvent[]
+  comments          IncidentComment[]
+  id                String                  @id @default(uuid()) @db.Uuid
+  name              String                  @db.VarChar(120)
+  email             String                  @unique @db.VarChar(255)
+  passwordHash      String?                 @map("password_hash")
+  emailVerified     Boolean                 @default(false) @map("email_verified")
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships         WorkspaceMember[]
   oauthAccounts       OAuthAccount[]
@@ -705,6 +708,7 @@ enum InvestigationStatus {
 }
 
 model InvestigationSettings {
+  dailyTokens     Int                @default(500000)
   workspaceId     String             @id @db.Uuid
   workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   severities      IncidentSeverity[] @default([])
@@ -765,6 +769,11 @@ model InvestigationEvidence {
 }
 
 model InvestigationExecution {
+  reserved        Int                   @default(0)
+  dispatchedAt    DateTime?
+  inputTokens     Int?
+  outputTokens    Int?
+  totalTokens     Int?
   investigationId String                @db.Uuid
   investigation   IncidentInvestigation @relation(fields: [investigationId], references: [id], onDelete: Cascade)
   attempt         Int
@@ -774,6 +783,7 @@ model InvestigationExecution {
   tools           Json?
 
   @@id([investigationId, attempt])
+  @@index([dispatchedAt])
 }
 
 model InvestigationFeedback {
@@ -788,4 +798,31 @@ model InvestigationFeedback {
   createdAt       DateTime              @default(now())
 
   @@index([investigationId, createdAt])
+}
+
+enum MailPurpose {
+  VERIFY
+  RESET
+  INVITE
+  NOTICE
+}
+
+model MailDelivery {
+  id           String      @id @default(uuid()) @db.Uuid
+  purpose      MailPurpose
+  userId       String?     @db.Uuid
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invitationId String?     @db.Uuid
+  noticeId     String?     @unique @db.Uuid
+  tokenHash    String?     @unique
+  expiresAt    DateTime?
+  consumedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  attempts     Int         @default(0)
+  due          DateTime    @default(now())
+  sentAt       DateTime?
+  failedAt     DateTime?
+
+  @@index([sentAt, failedAt, due])
+  @@index([userId, purpose])
 }

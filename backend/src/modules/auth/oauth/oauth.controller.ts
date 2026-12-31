@@ -69,6 +69,7 @@ export const oauthController = {
   async initiateGoogleLink(req: Request, res: Response): Promise<Response | void> {
     const { authorizationUrl, stateCookieToken } = await oauthService.initiateGoogleLink(
       req.user!.id,
+      req.user!.sessionFamilyId,
     );
 
     res.cookie(OAUTH_STATE_COOKIE_NAME, stateCookieToken, getOAuthStateCookieOptions());
@@ -87,6 +88,10 @@ export const oauthController = {
     const query = oauthCallbackQuerySchema.parse(req.query);
     const result = await oauthService.handleGoogleLinkCallback(query, rawStateCookie);
 
+    if (req.headers.accept?.includes('text/html')) {
+      res.redirect(new URL('/account', env.FRONTEND_URL).href);
+      return res;
+    }
     return sendSuccess(res, result);
   },
 };

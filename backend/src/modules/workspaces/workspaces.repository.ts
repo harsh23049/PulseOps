@@ -1,3 +1,4 @@
+import { available } from '../mail/delivery';
 import {
   InvitationStatus,
   NotificationType,
@@ -130,6 +131,7 @@ export const workspacesRepository = {
     newRole: WorkspaceRole;
   }) {
     return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM workspaces WHERE id=${params.workspaceId}::uuid FOR UPDATE`;
       const target = await tx.workspaceMember.findFirst({
         where: { id: params.memberId, workspaceId: params.workspaceId },
         include: {
@@ -162,6 +164,7 @@ export const workspacesRepository = {
 
   async removeMemberTransactional(params: { workspaceId: string; memberId: string }) {
     return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM workspaces WHERE id=${params.workspaceId}::uuid FOR UPDATE`;
       const target = await tx.workspaceMember.findFirst({
         where: { id: params.memberId, workspaceId: params.workspaceId },
       });
@@ -205,6 +208,7 @@ export const workspacesRepository = {
     targetUserId: string;
   }) {
     return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM workspaces WHERE id=${params.workspaceId}::uuid FOR UPDATE`;
       const currentOwner = await tx.workspaceMember.findUnique({
         where: {
           workspaceId_userId: {
@@ -318,6 +322,8 @@ export const workspacesRepository = {
         },
       });
 
+      if (available())
+        await tx.mailDelivery.create({ data: { purpose: 'INVITE', invitationId: invitation.id } });
       const notification = existingUser
         ? await notificationsRepository.createInvitationNotification(tx, {
             userId: existingUser.id,

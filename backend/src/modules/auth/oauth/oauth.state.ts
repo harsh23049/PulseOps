@@ -37,6 +37,7 @@ export function getClearOAuthStateCookieOptions(): CookieOptions {
 export async function createOAuthTransaction(params: {
   flow: OAuthFlowType;
   userId?: string;
+  session?: string;
 }): Promise<{
   state: string;
   codeChallenge: string;
@@ -52,6 +53,7 @@ export async function createOAuthTransaction(params: {
     codeVerifier,
     flow: params.flow,
     ...(params.userId ? { userId: params.userId } : {}),
+    session: params.session,
     jti,
     type: 'oauth_state',
   };
@@ -119,5 +121,6 @@ export async function consumeOAuthTransaction(params: {
     codeVerifier: decoded.codeVerifier,
     flow: decoded.flow,
     userId: decoded.userId,
+    session: decoded.session,
   };
 }

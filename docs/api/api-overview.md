@@ -62,3 +62,16 @@ Defined in `backend/src/utils/apiResponse.ts` and `backend/src/middleware/errorH
 ## Investigation endpoints
 
 See [incident investigations](investigations.md) for nested request, status, history, evidence, cancellation, review and workspace configuration routes.
+
+## Account and workspace additions
+
+Paths below are relative to /api/v1. Successful responses use the existing data envelope.
+
+- POST /auth/account/forgot with email returns 202 for eligible and unknown addresses. Missing SMTP returns 503. POST /auth/account/reset accepts token and password.
+- Authenticated GET /auth/account returns profile, capabilities and active sessions. PATCH accepts name, incidentMail and investigationMail. POST /auth/account/send requests verification. POST /auth/account/verify accepts token for the signed-in account.
+- POST /auth/account/password takes current and password. POST /auth/account/unlink requires current. DELETE /auth/account/sessions/:id revokes an owned family.
+- GET /workspaces/:workspaceId/overview accepts hours (1, 24 or 168), projectId and environmentId. With setup=1 and environmentId it returns only received, rules and checks. Invalid scope is unavailable. Server-Timing measures handler work.
+- POST /workspaces/:workspaceId/invitations/:invitationId/resend queues a pending invitation with existing expiry. Administrators can resend member invitations only.
+- GET and PUT /workspaces/:workspaceId/investigation-settings expose availability and configuration. Management requires incident management permission. Optional dailyTokens ranges from 36096 to 5000000.
+
+See [authentication and privacy](../security.md).

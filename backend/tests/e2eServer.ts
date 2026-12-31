@@ -1,3 +1,4 @@
+import { SMTPServer } from 'smtp-server';
 import { knowledgeStack } from './knowledgeStack';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -16,6 +17,36 @@ async function main() {
   if (upstream.protocol !== 'redis:' || !['127.0.0.1', 'localhost'].includes(upstream.hostname))
     throw Error('Requires local test Redis');
   const knowledge = await knowledgeStack();
+  const invites = new Set<string>();
+  const inbox = new Map<string, string>();
+  const smtp = new SMTPServer({
+    disabledCommands: ['AUTH', 'STARTTLS'],
+    authOptional: true,
+    logger: false,
+    onData(stream, session, done) {
+      let text = '';
+      stream.on('data', (chunk) => {
+        text += chunk.toString();
+      });
+      stream.on('end', () => {
+        const link = text
+          .replace(/=\r?\n/g, '')
+          .match(/http:\/\/localhost:5175\/(?:verify|reset)#[A-Za-z0-9_-]{43}/);
+        if (text.includes('/dashboard')) invites.add(session.envelope.rcptTo[0].address);
+        if (link) inbox.set(session.envelope.rcptTo[0].address, link[0]);
+        done();
+      });
+    },
+  });
+  await new Promise<void>((resolve) => smtp.listen(0, '127.0.0.1', resolve));
+  Object.assign(process.env, {
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: String((smtp.server.address() as net.AddressInfo).port),
+    SMTP_FROM: 'fixture@example.test',
+    SMTP_USER: '',
+    SMTP_PASSWORD: '',
+    FRONTEND_URL: 'http://localhost:5175',
+  });
   let paused = false;
   const sockets = new Set<net.Socket>();
   const proxy = net.createServer((socket) => {
@@ -60,6 +91,10 @@ async function main() {
   const control = http.createServer(async (req, res) => {
     if (req.method !== 'POST' || req.headers.authorization !== process.env.PULSEOPS_CONTROL)
       return res.writeHead(403).end();
+    if (req.url?.startsWith('/invite/'))
+      return res.writeHead(invites.has(decodeURIComponent(req.url.slice(8))) ? 200 : 404).end();
+    if (req.url?.startsWith('/inbox/'))
+      return res.end(inbox.get(decodeURIComponent(req.url.slice(7))) ?? '');
     if (req.url?.startsWith('/vectors'))
       return res.end(JSON.stringify(await knowledge.control(req.url)));
     if (req.url === '/workers-stop') {
@@ -89,6 +124,7 @@ async function main() {
     if (stopping) return;
     stopping = true;
     control.close();
+    smtp.close();
     for (const { child } of nodes)
       if (child.exitCode === null && !child.signalCode) child.kill('SIGTERM');
     await Promise.all(nodes.map((n) => n.done));

@@ -1,3 +1,4 @@
+import { InvestigationSettings, type Config } from '../InvestigationSettings';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../lib/axios';
@@ -13,12 +14,6 @@ type Run = {
   durationMs?: number;
   tokens?: number;
   failure?: string;
-};
-type Config = {
-  dailyLimit: number;
-  intervalMinutes: number;
-  severities: string[];
-  review: boolean;
 };
 type Report = {
   summary: string[];
@@ -194,61 +189,7 @@ export function InvestigationPanel({ path, manage }: { path: string; manage: boo
             <p>Only owners and admins can request investigations.</p>
           )}
           {manage && c && (
-            <details>
-              <summary>Workspace investigation settings</summary>
-              <form
-                className="flex flex-wrap items-center gap-4 py-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const data = new FormData(e.currentTarget);
-                  send(base + '/settings', {
-                    dailyLimit: Number(data.get('limit')),
-                    intervalMinutes: Number(data.get('interval')),
-                    severities: data.getAll('severity'),
-                    review: data.has('review'),
-                  });
-                }}
-              >
-                <span>Automatic runs</span>
-                {['CRITICAL', 'WARNING', 'INFO'].map((s) => (
-                  <label key={s}>
-                    <input
-                      type="checkbox"
-                      name="severity"
-                      value={s}
-                      defaultChecked={c.severities.includes(s)}
-                    />{' '}
-                    {s}
-                  </label>
-                ))}
-                <label>
-                  Daily limit{' '}
-                  <input
-                    name="limit"
-                    className="w-16"
-                    type="number"
-                    defaultValue={c.dailyLimit}
-                    min={1}
-                    max={50}
-                  />
-                </label>
-                <label>
-                  Minutes between automatic runs{' '}
-                  <input
-                    name="interval"
-                    type="number"
-                    defaultValue={c.intervalMinutes}
-                    min={15}
-                    max={1440}
-                  />
-                </label>
-                <label>
-                  <input type="checkbox" name="review" defaultChecked={c.review} /> Request human
-                  review
-                </label>
-                <button className={button}>Save settings</button>
-              </form>
-            </details>
+            <InvestigationSettings config={c} save={(data) => send(base + '/settings', data)} />
           )}
           {write.error && <p role="alert">{extractApiErrorMessage(write.error)}</p>}
           <h3>Investigation history</h3>
@@ -286,7 +227,15 @@ export function InvestigationPanel({ path, manage }: { path: string; manage: boo
           )}
           {run?.status === 'FAILED' && (
             <p>
-              {run.failure}{' '}
+              {run.failure === 'TOKEN_BUDGET'
+                ? 'Token budget exhausted. Review the rolling usage in Overview.'
+                : run.failure === 'RATE_LIMIT'
+                  ? 'Provider quota reached. Wait before retrying.'
+                  : run.failure === 'INVALID_REPORT'
+                    ? 'The response failed evidence checks. Review the source data.'
+                    : run.failure === 'TEMPORARY'
+                      ? 'Provider unavailable. Retry when service recovers.'
+                      : run.failure}{' '}
               {manage && settings.data?.enabled && (
                 <button className={button} onClick={() => send(url + '/retry')}>
                   Retry investigation
@@ -339,7 +288,9 @@ export function InvestigationPanel({ path, manage }: { path: string; manage: boo
                   <p>Risk · {a.risk}</p>
                 </article>
               ))}
-              <p>Missing evidence · {r.missing}</p>
+              <p className="rounded border border-amber-700 p-3 text-amber-200">
+                Missing evidence · {r.missing}
+              </p>
               <p>Limitations · {r.limitations}</p>
               {info.executions.map(
                 (e, j) =>

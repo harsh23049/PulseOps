@@ -1,3 +1,7 @@
+import { createAuthRateLimiter } from '../../middleware/rateLimiters';
+import { settingsRouter } from '../investigations/investigation.routes';
+import { authenticateSession } from '../../middleware/authenticate';
+import { overview, resend } from './overview';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
 import { authorizeWorkspace } from '../../middleware/authorizeWorkspace';
@@ -5,8 +9,26 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { workspacesController } from './workspaces.controller';
 
 const workspacesRouter = Router();
+const inviteLimit = createAuthRateLimiter({
+  byWorkspace: true,
+  limit: 30,
+  windowMs: 60000,
+  message: 'Invitation limit reached',
+});
 
+workspacesRouter.use(
+  '/:workspaceId/investigation-settings',
+  ...authenticateSession,
+  settingsRouter,
+);
 workspacesRouter.use(authenticate);
+workspacesRouter.get('/:workspaceId/overview', authorizeWorkspace('workspace:read'), overview);
+workspacesRouter.post(
+  '/:workspaceId/invitations/:invitationId/resend',
+  authorizeWorkspace('member:invite'),
+  inviteLimit,
+  resend,
+);
 
 workspacesRouter.post('/', asyncHandler(workspacesController.create));
 workspacesRouter.get('/', asyncHandler(workspacesController.listMy));
@@ -57,6 +79,7 @@ workspacesRouter.get(
 workspacesRouter.post(
   '/:workspaceId/invitations',
   authorizeWorkspace('member:invite'),
+  inviteLimit,
   asyncHandler(workspacesController.inviteMember),
 );
 workspacesRouter.delete(

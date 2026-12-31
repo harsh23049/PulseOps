@@ -44,6 +44,21 @@ export async function call<T>(
     const data = JSON.parse(Buffer.concat(parts).toString());
     if (response.status === 422 && data.error === 'UNSUPPORTED_CONTENT') throw new InvalidContent();
     if (!response.ok) throw Error();
+    // Refuse oversized remote collections before recursive schema validation.
+    if (path === 'index' && Array.isArray(data?.chunks) && data.chunks.length > 256) throw Error();
+    if (path === 'search' && Array.isArray(data) && data.length > 30) throw Error();
+    if (path === 'investigate') {
+      const report = data?.report;
+      if (
+        size > 64000 ||
+        [report?.hypotheses, report?.recommendations].some((a) => Array.isArray(a) && a.length > 3)
+      )
+        throw Error();
+      for (const entry of [...(report?.hypotheses ?? []), ...(report?.recommendations ?? [])])
+        if ([entry?.support, entry?.contrary].some((a) => Array.isArray(a) && a.length > 6))
+          throw Error();
+      if (Array.isArray(report?.observations) && report.observations.length > 6) throw Error();
+    }
     return schema.parse(data);
   } catch (error) {
     if (error instanceof InvalidContent) throw error;

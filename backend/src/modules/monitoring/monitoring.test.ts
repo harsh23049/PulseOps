@@ -210,5 +210,35 @@ describe('Monitoring Aggregation API', () => {
     expect(errorsRes.body.data.total).toBe(1);
     expect(errorsRes.body.data.items[0].statusCode).toBe(500);
     expect(errorsRes.body.data.items[0].errorCode).toBe('ECONNRESET');
+    await prisma.telemetryEvent.create({
+      data: {
+        eventId: crypto.randomUUID(),
+        workspaceId,
+        projectId: other.body.data.project.id,
+        environmentId: other.body.data.project.environments[0].id,
+        method: 'GET',
+        route: '/slow',
+        statusCode: 500,
+        durationMs: 1000,
+        timestamp: new Date(now),
+      },
+    });
+    const url = '/api/v1/workspaces/' + workspaceId + '/overview';
+    const result = await request(app)
+      .get(url)
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .expect(200);
+    expect(result.body.data).toMatchObject({ requests: 11, errors: 2 });
+    expect(result.body.data.p95).toBeCloseTo(550, 9);
+    expect(result.body.data.average).toBeCloseTo(1550 / 11);
+    await request(app)
+      .get(url)
+      .set('Authorization', 'Bearer ' + outsiderToken)
+      .expect(403);
+    await request(app)
+      .get(url)
+      .query({ projectId, environmentId: other.body.data.project.environments[0].id })
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .expect(404);
   });
 });

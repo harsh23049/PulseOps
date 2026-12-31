@@ -1,6 +1,8 @@
 # PulseOps
 
-AI-Powered API Monitoring & Incident Management Platform.
+Monitor Express APIs, configure telemetry alerts and scheduled uptime checks, and triage incidents with your team. Search engineering documents with local embeddings. Optional Gemini investigations cite collected evidence and support human review. Live generation and deployment remain unverified.
+
+[Demo and SDK guide](docs/product.md) · [Architecture](docs/architecture/system-overview.md) · [Account security](docs/security.md) · [API](docs/api/api-overview.md) · [Release checklist](docs/release.md)
 
 ## Monorepo Structure
 
@@ -27,16 +29,18 @@ pulseops/
 1. **Copy environment variables:**
 
    ```bash
-   cp .env.example .env
-   cp backend/.env.example backend/.env
-   cp frontend/.env.example frontend/.env
-   cp ai-service/.env.example ai-service/.env
+   cp -n .env.example .env
+   cp -n backend/.env.example backend/.env
+   cp -n frontend/.env.example frontend/.env
+   cp -n ai-service/.env.example ai-service/.env
    ```
+
+   Set strong local secrets and matching database credentials before startup. Set JWT_SECRET and the shared KNOWLEDGE_SECRET before Prisma generation. For mail use the local capture setup in the demo guide.
 
 2. **Install JavaScript/TypeScript dependencies:**
 
    ```bash
-   npm install
+   npm ci
    ```
 
 3. **Start PostgreSQL, Redis and Qdrant:**
@@ -59,7 +63,7 @@ pulseops/
    ```bash
    cd ai-service
    python3.14 -m venv .venv
-   .venv/bin/python -m pip install -r requirements.txt
+   .venv/bin/python -m pip install -r requirements-test.txt
    .venv/bin/python download_model.py
    .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
    ```
@@ -84,6 +88,6 @@ See [local infrastructure and testing](infrastructure/README.md) for the demo ap
 
 ## Optional incident investigation
 
-Use the Phase 6 startup instructions above. Apply pending migrations before starting the API and worker with `npm -w @pulseops/backend exec -- prisma migrate deploy`. Update Python dependencies in ai-service with `.venv/bin/python -m pip install -r requirements.txt`.
+Use the local startup instructions above. Apply pending migrations before starting the API and worker with `npm -w @pulseops/backend exec -- prisma migrate deploy`. Update Python dependencies in ai-service with `.venv/bin/python -m pip install -r requirements-test.txt`.
 
 Investigations default off. After approving provider costs and data processing, set AI_INVESTIGATION_ENABLED=true on the API, worker and Python service. Set GEMINI_API_KEY only in the ignored ai-service/.env file. Restart the processes. Open an incident as an owner or admin and select **Run AI Investigation**. Automatic runs require separate workspace opt-in. See [configuration, evaluation and recovery](docs/architecture/investigations.md) and [endpoints](docs/api/investigations.md).

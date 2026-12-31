@@ -30,6 +30,7 @@ const empty = z.object({}).strict();
 const settings = z
   .object({
     severities: z.array(z.enum(['CRITICAL', 'WARNING', 'INFO'])).max(3),
+    dailyTokens: z.number().int().min(36096).max(5000000).optional(),
     dailyLimit: z.number().int().min(1).max(50),
     intervalMinutes: z.number().int().min(15).max(1440),
     review: z.boolean(),
@@ -43,10 +44,12 @@ router.use(
     next();
   }),
 );
-router.get(
-  '/settings',
+export const settingsRouter = Router({ mergeParams: true });
+settingsRouter.use(allow('incident:read'));
+settingsRouter.get(
+  '/',
   asyncHandler(async (req, res) => {
-    const { workspaceId } = scope(req);
+    const { workspaceId } = req.workspaceContext!;
     const config = await db.investigationSettings.findUnique({ where: { workspaceId } });
     sendSuccess(res, {
       ...(await availability()),
@@ -54,12 +57,12 @@ router.get(
     });
   }),
 );
-router.put(
-  '/settings',
+settingsRouter.put(
+  '/',
   manage,
   limit,
   asyncHandler(async (req, res) => {
-    const { workspaceId } = scope(req);
+    const { workspaceId } = req.workspaceContext!;
     if (Array.isArray(req.body?.severities) && req.body.severities.length > 3)
       throw new AppError('Too many severities', 400, 'VALIDATION_ERROR');
     const data = settings.parse(req.body);
@@ -73,6 +76,7 @@ router.put(
     );
   }),
 );
+router.use('/settings', settingsRouter);
 router.get(
   '/',
   asyncHandler(async (req, res) => {

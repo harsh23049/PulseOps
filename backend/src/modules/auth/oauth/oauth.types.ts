@@ -15,6 +15,7 @@ export interface OAuthStatePayload {
   codeVerifier: string;
   flow: OAuthFlowType;
   userId?: string;
+  session?: string;
 }
 
 export interface OAuthLoginResult {

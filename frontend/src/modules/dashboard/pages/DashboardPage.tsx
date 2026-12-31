@@ -107,7 +107,10 @@ export function DashboardPage() {
           Welcome, {activeUser?.name ?? 'Developer'}
         </h1>
         <p className="mt-1 text-sm text-slate-400">
-          Authenticated via memory-held JWT access token and HttpOnly refresh cookie.
+          Choose a workspace or create one to connect your first API.{' '}
+          <Link className="text-emerald-300 underline" to="/account">
+            Manage account and verify email
+          </Link>
         </p>
 
         <dl className="mt-5 grid grid-cols-1 gap-4 rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm sm:grid-cols-3">
