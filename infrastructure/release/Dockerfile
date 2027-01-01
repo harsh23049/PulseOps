@@ -42,8 +42,16 @@ RUN npm ci -w @pulseops/frontend --ignore-scripts
 COPY frontend frontend
 RUN VITE_API_URL=/api/v1 npm -w @pulseops/frontend run build
 
-FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS web
-RUN apk upgrade --no-cache && addgroup -g 10001 pulse && adduser -D -u 10001 -G pulse pulse && chown -R pulse:pulse /data /config
+FROM golang:1-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS edge
+WORKDIR /build
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+RUN go mod init pulseops.local/edge && go get github.com/caddyserver/caddy/v2/cmd/caddy@v2.11.9 golang.org/x/net@v0.64.0 github.com/klauspost/compress@v1.20.2 && go mod verify
+RUN go build -p 3 -trimpath -ldflags="-s -w" -o /out/caddy github.com/caddyserver/caddy/v2/cmd/caddy
+
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS web
+ENV XDG_CONFIG_HOME=/config XDG_DATA_HOME=/data
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata && mkdir /data /config && addgroup -g 10001 pulse && adduser -D -u 10001 -G pulse pulse && chown -R pulse:pulse /data /config
+COPY --from=edge /out/caddy /usr/bin/caddy
 COPY --from=webbuild /app/frontend/dist /srv
 COPY infrastructure/release/Caddyfile /etc/caddy/Caddyfile
 USER pulse

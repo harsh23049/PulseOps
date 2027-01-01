@@ -37,13 +37,14 @@ jobs:
         run: |
           sh infrastructure/release/local-env.sh "$RUNNER_TEMP/build.env"
           dc() { docker compose --env-file "$RUNNER_TEMP/build.env" -f infrastructure/release/compose.yml --profile tools "$@"; }
-          dc build api migration web ai
-          dc pull postgres qdrant redis
+          dc build api migration web ai postgres qdrant redis
           dc config --images | sort -u > images
+          failed=0
           for image in $(cat images); do
-            docker image save "$image" | docker run --rm -i --entrypoint sh -v scans:/root/.cache aquasec/trivy:0.69.3 -c 'cat >/tmp/image.tar && trivy image --input /tmp/image.tar --exit-code 1 --severity HIGH,CRITICAL --scanners vuln'
+            docker image save "$image" | docker run --rm -i --entrypoint sh -v scans:/root/.cache aquasec/trivy:0.69.3 -c 'cat >/tmp/image.tar && trivy image --input /tmp/image.tar --exit-code 1 --severity HIGH,CRITICAL --scanners vuln' || failed=1
           done
-          docker save pulse9-{migration,server,web,ai}:"$TAG" | gzip > images.tgz
+          test "$failed" = 0
+          docker save pulse9-{migration,server,web,ai,postgres,redis,qdrant}:"$TAG" | gzip > images.tgz
           sha256sum images.tgz > images.sha256
       - uses: actions/upload-artifact@v4
         with:

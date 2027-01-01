@@ -8,7 +8,7 @@ x-defaults: &default
     options: {max-size: 10m, max-file: '3'}
 x-runtime: &runtime
   NODE_ENV: production
-  DATABASE_URL: postgresql://runtime:${DB_APP_PASSWORD:?}@postgres:5432/ops?connection_limit=5&pool_timeout=8
+  DATABASE_URL: postgresql://runtime:${DB_APP_PASSWORD:?}@postgres:5432/ops?connection_limit=3&pool_timeout=8
   REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
   QUEUE_NAMESPACE: ${NAMESPACE:?}
   FRONTEND_URL: https://${PUBLIC_HOST:?}${PORT_SUFFIX-}
@@ -27,7 +27,7 @@ x-runtime: &runtime
   RETENTION_ENABLED: 'false'
   CHECK_SCHEDULER_ENABLED: 'false'
   ALERT_SCHEDULER_ENABLED: 'true'
-  ALERT_CONCURRENCY: '2'
+  ALERT_CONCURRENCY: '1'
   KNOWLEDGE_CONCURRENCY: '1'
   AI_CONCURRENCY: '1'
   AI_INVESTIGATION_ENABLED: 'false'
@@ -51,7 +51,8 @@ x-node: &node
 services:
   postgres:
     <<: *default
-    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    image: pulse9-postgres:${TAG:?}
+    build: {context: ../.., dockerfile: infrastructure/release/data.Dockerfile, target: postgres}
     mem_limit: ${PG_MEMORY:-768m}
     networks: [data]
     environment:
@@ -68,7 +69,8 @@ services:
       retries: 15
   redis:
     <<: *default
-    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: pulse9-redis:${TAG:?}
+    build: {context: ../.., dockerfile: infrastructure/release/data.Dockerfile, target: redis}
     networks: [data]
     mem_limit: ${REDIS_MEMORY:-384m}
     environment: {REDISCLI_AUTH: "${REDIS_PASSWORD:?}"}
@@ -81,7 +83,8 @@ services:
       retries: 12
   qdrant:
     <<: *default
-    image: qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23
+    image: pulse9-qdrant:${TAG:?}
+    build: {context: ../.., dockerfile: infrastructure/release/data.Dockerfile, target: qdrant}
     mem_limit: ${VECTOR_MEMORY:-768m}
     networks: [vectors]
     environment:
@@ -107,6 +110,8 @@ services:
     tmpfs: ["/tmp:size=128m,mode=1777"]
     environment:
       KNOWLEDGE_SECRET: ${KNOWLEDGE_SECRET:?}
+      OMP_NUM_THREADS: '1'
+      MALLOC_ARENA_MAX: '2'
       QDRANT_URL: http://qdrant:6333
       QDRANT_KEY: ${VECTOR_KEY:?}
       COLLECTION_PREFIX: ${NAMESPACE:?}

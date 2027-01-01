@@ -2,6 +2,12 @@
 
 Comprehensive handoff context for **PulseOps** (migrated from Antigravity to OpenAI Codex).
 
+## Phase 9 · Hosting decision pending
+
+January 1 continuation on develop. Local ARM64 rehearsal passed with seven rebuilt release images. [Trivy review](docs/image-findings.md) reduced 151 high and 5 critical matches to 88 high and 3 critical across 20 CVEs. The release gate remains closed. PostgreSQL and Redis now start under their service accounts, Qdrant has no web dashboard, the processor omits SQLite and packaging tools and the proxy uses a patched Go build. The fixture creates its bucket before worker startup and checks maintenance after restart. Disposable networks are released without deleting volumes. [Resource samples](docs/deployment.md#continuation-measurements) were 758 → 569 MiB excluding local storage. The no-network control permits local loopback. Production probes stay locked.
+
+Verification included all 255 tests, distributed failover and private object recovery. Both local databases retain 13 applied migrations. Runtime package audits were clean. Test-only Pillow 13.0.0 remains flagged for CVE-2026-137940 with no listed fix. Prefer a supervised local screen share. Oracle A1 requires ARM64 release support and capacity confirmation. No provider account, funding, staging or production is approved.
+
 ## Phase 9 · Local deployment preparation
 
 [Deployment](docs/deployment.md), [operations](docs/operations.md) and [cost approval](docs/hosting.md) describe the release candidate. Production-mode Docker passed the isolated HTTPS rehearsal, SDK tarball test, alert and incident lifecycle, object store outage, reindex, deletion, Redis restart and fresh schema verification. A separate Compose project recovered the synthetic dataset and reconstructed vectors. No public resources were provisioned.

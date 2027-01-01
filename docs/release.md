@@ -2,7 +2,9 @@
 
 Local rehearsal passed. No production resources have been provisioned. [Deployment procedure](deployment.md) · [Runbook and scan blockers](operations.md) · [Cost approval](hosting.md).
 
-- [ ] Triage all image findings and pass the release scan on the target architecture.
+- [x] Inventory the [local findings](image-findings.md), rebuild and rescan all seven images.
+- [ ] Clear 88 high and 3 critical local matches and pass the target architecture scan.
+- [ ] Keep uptime disabled until the [independent egress test](security.md#scheduled-probe-isolation-experiment) passes with selective Internet access.
 - [ ] Approve a provider, monthly cap, staging lifetime, DNS, private storage and firewall.
 - [ ] Verify protected GitHub Environments, direct migration, backups, restore and rollback.
 - [ ] Run staging browser and external SDK checks. Record image IDs and authorized provider outcomes.

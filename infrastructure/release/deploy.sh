@@ -12,7 +12,7 @@ dc() {
  docker compose -p "pulse-$RELEASE_ENV" --env-file "$dir/runtime.env" -f infrastructure/release/compose.yml -f infrastructure/release/public.yml "$@"
 }
 dc config -q
-for image in server web ai migration; do docker image inspect "pulse9-$image:$TAG" >/dev/null; done
+for image in server web ai migration postgres redis qdrant; do docker image inspect "pulse9-$image:$TAG" >/dev/null; done
 dc up -d --no-build --wait postgres redis qdrant
 dc stop web api worker
 dc run --rm --no-deps migration
